@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>我的工作台</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+
+  <!-- ============ 左侧固定导航 ============ -->
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>我的工作台</h1>
+      <div class="brand-sub">
+        <span class="brand-cat">收支 · 待办 · 灵感</span>
+      </div>
+    </div>
+
+    <nav class="nav" id="tabs">
+      <button data-tab="overview" class="on">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.2" y="2.2" width="4.6" height="4.6" rx="1.1"/><rect x="9.2" y="2.2" width="4.6" height="4.6" rx="1.1"/><rect x="2.2" y="9.2" width="4.6" height="4.6" rx="1.1"/><rect x="9.2" y="9.2" width="4.6" height="4.6" rx="1.1"/></svg>
+        <span class="nav-lb">概览</span>
+      </button>
+      <button data-tab="finance">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 13.2V3.2M5 3.2 2.8 5.6M5 3.2l2.2 2.4"/><path d="M11 2.8v10M11 12.8l2.2-2.4M11 12.8l-2.2-2.4"/></svg>
+        <span class="nav-lb">收支</span>
+      </button>
+      <button data-tab="todo">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.3" y="2.3" width="11.4" height="11.4" rx="2.6"/><path d="M5.4 8.1l1.8 1.9 3.4-4"/></svg>
+        <span class="nav-lb">待办</span>
+      </button>
+      <button data-tab="ideas">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.9a4.1 4.1 0 0 1 2.6 7.2c-.4.4-.6.8-.6 1.3H6c0-.5-.2-.9-.6-1.3A4.1 4.1 0 0 1 8 1.9Z"/><path d="M6.4 12.3h3.2M7 14h2"/></svg>
+        <span class="nav-lb">灵感</span>
+      </button>
+    </nav>
+
+    <div class="side-foot">
+      <div class="backup-hint"><span class="bh-dot"></span>还没有备份过</div>
+      <div class="side-actions">
+        <button class="btn btn-sm" data-act="export">导出备份</button>
+        <button class="btn btn-sm" data-act="import">导入备份</button>
+      </div>
+      <div class="side-tip">数据只存在这台电脑的浏览器里</div>
+    </div>
+  </aside>
+
+  <!-- ============ 右侧内容区 ============ -->
+  <main class="main" id="main">
+    <div class="main-inner">
+
+      <div class="main-head">
+        <h2 id="page-title">概览</h2>
+        <p id="page-desc">今天要做什么、钱花到哪、最近存了什么，一屏看完。</p>
+      </div>
+
+      <section id="panel-overview">
+        <div class="ph ph-strip">指标条 · 第 10 步接入</div>
+        <div class="grid-3">
+          <div class="ph ph-card">今日待办卡片 · 第 10 步接入</div>
+          <div class="ph ph-card">本月收支卡片 · 第 10 步接入</div>
+          <div class="ph ph-card">最近灵感卡片 · 第 10 步接入</div>
+        </div>
+        <div class="grid-2" style="margin-top:16px">
+          <div class="ph ph-mid">本月支出构成 · 第 10 步接入</div>
+          <div class="ph ph-mid">最近 7 天支出 · 第 10 步接入</div>
+        </div>
+      </section>
+
+      <section id="panel-finance" hidden>
+        <div class="ph ph-strip">月份切换与本月汇总 · 第 5 步接入</div>
+        <div class="ph ph-mid">记一笔表单 · 第 5 步接入</div>
+        <div class="grid-2" style="margin-top:16px">
+          <div class="ph ph-mid">支出分类饼图 · 第 7 步接入</div>
+          <div class="ph ph-mid">收入分类饼图 · 第 7 步接入</div>
+        </div>
+        <div class="ph ph-mid" style="margin-top:16px">最近 6 个月趋势 · 第 7 步接入</div>
+        <div class="ph ph-tall" style="margin-top:16px">流水明细 · 第 5 步接入</div>
+      </section>
+
+      <section id="panel-todo" hidden>
+        <div class="ph ph-mid">记一件事表单 · 第 3 步接入</div>
+        <div class="ph ph-strip" style="margin-top:16px">四项统计 · 第 4 步接入</div>
+        <div class="ph ph-tall" style="margin-top:16px">待办清单 · 第 3 步接入</div>
+      </section>
+
+      <section id="panel-ideas" hidden>
+        <div class="ph ph-mid">存一条灵感表单 · 第 8 步接入</div>
+        <div class="ph ph-tall" style="margin-top:16px">灵感列表与搜索 · 第 8 步接入</div>
+      </section>
+
+    </div>
+  </main>
+
+</div>
+
+<div id="toast"></div>
+
+<script src="js/app.js"></script>
+</body>
+</html>

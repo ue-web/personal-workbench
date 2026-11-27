@@ -1,0 +1,191 @@
+/* =========================================================
+   个人工作台 · 基础样式
+   风格：商务 + 休闲（暖白纸感 / 墨色文字 / 深青绿 + 陶土色）
+   第 1 步：框架、侧栏导航、占位块
+   ========================================================= */
+
+:root{
+  --bg:#f4f1ec;
+  --bg-soft:#faf8f5;
+  --surface:#ffffff;
+  --surface-2:#f8f5f0;
+
+  --text:#22262a;
+  --text-2:#4a5158;
+  --muted:#6f6a63;
+  --faint:#9a938a;
+
+  --line:#e4ded5;
+  --line-2:#d5cdc1;
+
+  --accent:#2f5d62;
+  --accent-2:#3d767c;
+  --accent-soft:#e8f0f0;
+  --terracotta:#c0714f;
+
+  --expense:#b4543f;
+  --expense-soft:#faeee9;
+  --income:#3f7a5e;
+  --income-soft:#e9f2ec;
+  --warn:#b5822f;
+  --warn-soft:#fbf2e2;
+
+  --radius:13px;
+  --radius-sm:9px;
+  --serif:Georgia,"Times New Roman","Songti SC","Noto Serif SC","Source Han Serif SC","SimSun",serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --shadow-sm:0 1px 2px rgba(74,58,42,.045);
+  --shadow:0 1px 2px rgba(74,58,42,.05), 0 10px 26px -20px rgba(74,58,42,.45);
+}
+
+*{box-sizing:border-box;}
+html{color-scheme:light;}
+html,body{margin:0;padding:0;height:100%;}
+
+body{
+  background:
+    radial-gradient(900px 460px at 62% -6%, #fffdfa 0%, rgba(255,253,250,0) 62%),
+    var(--bg);
+  background-attachment:fixed;
+  color:var(--text);
+  font-family:var(--sans);
+  font-size:14px;
+  line-height:1.62;
+  -webkit-font-smoothing:antialiased;
+  overflow:hidden;
+}
+
+button{font-family:inherit;font-size:inherit;cursor:pointer;}
+input,select,textarea{font-family:inherit;font-size:inherit;color:inherit;}
+
+::-webkit-scrollbar{width:11px;height:11px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:#d8d0c4;border-radius:6px;border:3px solid transparent;background-clip:content-box;}
+::-webkit-scrollbar-thumb:hover{background:#c2b8a8;background-clip:content-box;}
+
+/* ---------- 整体框架：左固定 + 右滚动 ---------- */
+.app{display:flex;height:100%;}
+
+.sidebar{
+  flex:0 0 236px;width:236px;height:100%;
+  display:flex;flex-direction:column;
+  padding:24px 14px 16px;
+  background:linear-gradient(180deg,#fbf9f5 0%, #f6f2ec 100%);
+  border-right:1px solid var(--line);
+  position:relative;z-index:2;
+}
+.sidebar::after{
+  content:'';position:absolute;top:0;right:0;bottom:0;width:1px;
+  background:linear-gradient(180deg,#e9e2d7,#ddd3c4 40%,#e9e2d7);
+}
+
+.brand{padding:0 10px 20px;}
+.brand h1{
+  font-family:var(--serif);font-size:20px;font-weight:600;margin:0;
+  letter-spacing:1.4px;color:var(--text);
+}
+.brand-sub{display:flex;align-items:center;gap:8px;margin-top:7px;flex-wrap:wrap;}
+.brand-cat{font-size:11px;color:var(--faint);letter-spacing:.6px;}
+
+main.main{
+  flex:1;min-width:0;height:100%;overflow-y:auto;overflow-x:hidden;
+}
+.main-inner{max-width:1000px;margin:0 auto;padding:28px 32px 72px;}
+.main-head{margin-bottom:20px;}
+.main-head h2{
+  font-family:var(--serif);font-size:22px;font-weight:600;margin:0;
+  letter-spacing:1.6px;color:var(--text);
+}
+.main-head p{margin:5px 0 0;font-size:12.5px;color:var(--muted);letter-spacing:.3px;}
+
+/* ---------- 侧栏导航 ---------- */
+nav.nav{display:flex;flex-direction:column;gap:3px;padding:0 6px;}
+nav.nav button{
+  position:relative;display:flex;align-items:center;gap:10px;
+  border:0;background:transparent;text-align:left;width:100%;
+  padding:9px 11px;border-radius:8px;
+  color:var(--text-2);font-size:13.5px;letter-spacing:.8px;
+  transition:.16s;
+}
+nav.nav button::before{
+  content:'';position:absolute;left:-6px;top:50%;transform:translateY(-50%);
+  width:3px;height:0;border-radius:2px;background:var(--accent);transition:.18s;
+}
+nav.nav button:hover{background:rgba(255,255,255,.72);color:var(--text);}
+nav.nav button.on{background:var(--surface);color:var(--accent);font-weight:600;box-shadow:var(--shadow-sm);}
+nav.nav button.on::before{height:18px;}
+nav.nav svg{
+  width:16px;height:16px;flex:0 0 auto;fill:none;stroke:currentColor;
+  stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;opacity:.82;
+}
+nav.nav button.on svg{opacity:1;}
+.nav-lb{flex:1;}
+
+/* ---------- 侧栏底部 ---------- */
+.side-foot{margin-top:auto;padding:16px 10px 4px;border-top:1px solid var(--line);}
+.backup-hint{
+  display:flex;align-items:center;gap:7px;
+  font-size:11.5px;color:var(--warn);background:var(--warn-soft);
+  border:1px solid #eddcbb;border-radius:7px;padding:6px 10px;margin-bottom:10px;
+}
+.bh-dot{width:6px;height:6px;border-radius:50%;background:var(--warn);flex:0 0 auto;}
+.side-actions{display:flex;gap:6px;}
+.side-actions .btn{flex:1;padding:6px 8px;font-size:12px;text-align:center;}
+.side-tip{margin-top:9px;font-size:11px;color:var(--faint);line-height:1.5;letter-spacing:.2px;}
+
+/* ---------- 按钮 ---------- */
+.btn{
+  border:1px solid var(--line-2);background:var(--surface);border-radius:var(--radius-sm);
+  padding:7px 14px;color:var(--text-2);transition:.16s;box-shadow:var(--shadow-sm);
+}
+.btn:hover{border-color:#bfb5a6;background:#fffdfa;color:var(--text);}
+.btn-sm{padding:4px 10px;font-size:12.5px;box-shadow:none;}
+
+/* ---------- 栅格 ---------- */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;}
+
+/* ---------- 占位块（第 1 步专用，后续逐步替换为真实内容） ---------- */
+.ph{
+  border:1px dashed var(--line-2);border-radius:var(--radius);
+  background:var(--surface-2);color:var(--faint);
+  display:flex;align-items:center;justify-content:center;
+  font-size:12.5px;letter-spacing:.6px;text-align:center;padding:12px;
+}
+.ph-strip{height:86px;}
+.ph-card{height:196px;}
+.ph-mid{height:210px;}
+.ph-tall{height:320px;}
+
+/* ---------- 提示 ---------- */
+#toast{
+  position:fixed;left:50%;bottom:38px;transform:translateX(-50%) translateY(10px);
+  background:#2b2f33;color:#f6f3ee;font-size:13px;padding:10px 20px;
+  border-radius:9px;opacity:0;pointer-events:none;transition:.22s;z-index:99;
+  box-shadow:0 14px 34px -12px rgba(40,32,24,.55);
+}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0);}
+
+[hidden]{display:none !important;}
+
+/* ---------- 窄屏：侧栏改为顶部横向，恢复整页滚动 ---------- */
+@media (max-width:860px){
+  html,body{height:auto;overflow:auto;}
+  .app{display:block;height:auto;}
+  .sidebar{
+    width:100%;height:auto;position:static;
+    border-right:0;border-bottom:1px solid var(--line);
+    padding:16px 14px 12px;
+  }
+  .sidebar::after{display:none;}
+  .brand{padding:0 4px 12px;}
+  nav.nav{flex-direction:row;flex-wrap:wrap;gap:6px;padding:0;}
+  nav.nav button{width:auto;flex:0 0 auto;padding:7px 11px;}
+  nav.nav button::before{display:none;}
+  .side-foot{margin-top:12px;padding:12px 4px 0;}
+  .side-actions{max-width:280px;}
+  main.main{height:auto;overflow:visible;}
+  .main-inner{padding:20px 16px 56px;}
+  .main-head h2{font-size:19px;}
+  .grid-3,.grid-2{grid-template-columns:1fr;}
+}
