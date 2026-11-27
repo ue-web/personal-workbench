@@ -157,6 +157,27 @@ nav.nav button.on svg{opacity:1;}
 .ph-mid{height:210px;}
 .ph-tall{height:320px;}
 
+/* ---------- 存储自检面板（?debug=1，仅开发调试用） ---------- */
+.devcheck{
+  position:fixed;right:16px;bottom:16px;width:330px;z-index:98;
+  background:var(--surface);border:1px solid var(--line-2);border-radius:var(--radius-sm);
+  box-shadow:0 14px 34px -16px rgba(40,32,24,.4);padding:12px 14px;font-size:12px;
+}
+.dc-head{
+  display:flex;align-items:center;justify-content:space-between;
+  font-weight:600;color:var(--text);margin-bottom:8px;letter-spacing:.6px;
+}
+.dc-close{border:0;background:transparent;color:var(--faint);font-size:16px;line-height:1;padding:0 2px;}
+.dc-close:hover{color:var(--text);}
+.dc-body{color:var(--muted);line-height:1.7;max-height:230px;overflow-y:auto;}
+.dc-row{display:flex;gap:6px;align-items:baseline;}
+.dc-mark{color:var(--income);font-weight:700;flex:0 0 auto;}
+.dc-row.bad .dc-mark{color:var(--expense);}
+.dc-name{flex:0 0 auto;color:var(--text-2);}
+.dc-detail{margin-left:auto;color:var(--faint);text-align:right;}
+.dc-sum{margin-top:8px;padding-top:7px;border-top:1px solid var(--line);color:var(--income);font-weight:600;}
+.dc-sum.bad{color:var(--expense);}
+
 /* ---------- 提示 ---------- */
 #toast{
   position:fixed;left:50%;bottom:38px;transform:translateX(-50%) translateY(10px);
