@@ -22,7 +22,9 @@ var App = (function () {
     dbError: '',
     todos: [],
     todoSort: 'due',
-    prio: 2
+    prio: 2,
+    editingId: null,
+    editPrio: null
   };
 
   /* ---------- 路由 ---------- */
@@ -92,6 +94,10 @@ var App = (function () {
     var box = document.getElementById('todo-groups');
     if (!box) return;
     box.innerHTML = Views.todo(state);
+
+    var stats = document.getElementById('todo-stats');
+    if (stats) stats.innerHTML = Views.todoStats(state);
+
     Views.navCounts(state);
   }
 
@@ -145,6 +151,8 @@ var App = (function () {
   }
 
   function toggleTodo(id) {
+    if (state.editingId) { UI.toast('先保存或取消正在编辑的那条'); return; }
+
     var t = findTodo(id);
     if (!t) return;
 
@@ -160,6 +168,8 @@ var App = (function () {
   }
 
   function delTodo(id) {
+    if (state.editingId) { UI.toast('先保存或取消正在编辑的那条'); return; }
+
     var t = findTodo(id);
     if (!t) return;
 
@@ -186,11 +196,102 @@ var App = (function () {
   }
 
   function setSort(s) {
+    /* 就地编辑时切换排序会重绘列表，把没保存的输入冲掉，先挡住 */
+    if (state.editingId) { UI.toast('先保存或取消正在编辑的那条'); return; }
     state.todoSort = (s === 'priority') ? 'priority' : 'due';
     Array.prototype.forEach.call(document.querySelectorAll('#todo-sort button'), function (b) {
       b.classList.toggle('on', b.dataset.sort === state.todoSort);
     });
     renderTodo();
+  }
+
+  /* ---------- 就地编辑（R-22 / R-35） ---------- */
+  function editTodo(id) {
+    var t = findTodo(id);
+    if (!t) return;
+
+    state.editingId = id;
+    state.editPrio = t.priority;
+    renderTodo();
+
+    var input = document.getElementById('ed-text');
+    if (input) {
+      input.focus();
+      try { input.setSelectionRange(input.value.length, input.value.length); } catch (ignore) {}
+    }
+  }
+
+  function cancelEdit() {
+    if (!state.editingId) return;
+    state.editingId = null;
+    state.editPrio = null;
+    renderTodo();
+  }
+
+  function setEditPrio(p) {
+    if (!state.editingId) return;
+    state.editPrio = (p === 3 || p === 1) ? p : 2;
+    Array.prototype.forEach.call(document.querySelectorAll('#todo-groups .ed-prio button'), function (b) {
+      b.classList.toggle('on', Number(b.dataset.eprio) === state.editPrio);
+    });
+  }
+
+  function saveTodo(id) {
+    var t = findTodo(id);
+    if (!t) return;
+
+    var textEl = document.getElementById('ed-text');
+    var dateEl = document.getElementById('ed-date');
+    var errEl = document.getElementById('ed-err');
+
+    function fail(msg) {
+      if (errEl) { errEl.textContent = msg; errEl.hidden = false; }
+    }
+
+    var v = Valid.text(textEl ? textEl.value : '', 200, '写一句要做的事', '太长了，精简到 200 字以内');
+    if (!v.ok) { fail(v.msg); if (textEl) textEl.focus(); return; }
+
+    var due = Valid.dateStr(dateEl ? dateEl.value : '');
+    if (!due.ok) { fail(due.msg); return; }
+
+    var rec = clone(t);
+    rec.text = v.value;
+    rec.due = due.value;
+    rec.priority = state.editPrio || t.priority;
+
+    Store.put('todos', rec)
+      .then(function () {
+        state.editingId = null;
+        state.editPrio = null;
+        return reloadTodos();
+      })
+      .then(function () {
+        renderTodo();
+        UI.toast('已保存');
+      })
+      .catch(dbToast);
+  }
+
+  /* ---------- 清空已完成（R-36 / R-37） ---------- */
+  function clearDone() {
+    if (state.editingId) { UI.toast('先保存或取消正在编辑的那条'); return; }
+
+    var ids = state.todos
+      .filter(function (t) { return t.done; })
+      .map(function (t) { return t.id; });
+    if (!ids.length) return;
+
+    UI.confirm({
+      title: '清空已完成？',
+      msg: '将删除 ' + ids.length + ' 条已完成的记录，删了找不回来。',
+      okText: '清空'
+    }).then(function (ok) {
+      if (!ok) return;
+      return Store.removeMany('todos', ids).then(reloadTodos).then(function () {
+        renderTodo();
+        UI.toast('已清空 ' + ids.length + ' 条');
+      });
+    }).catch(dbToast);
   }
 
   /* ---------- 存储自检面板（仅 ?debug=1 时出现） ---------- */
@@ -245,6 +346,9 @@ var App = (function () {
     var prioBtn = e.target.closest('#todo-prio button');
     if (prioBtn) { setPrio(Number(prioBtn.dataset.prio)); return; }
 
+    var eprioBtn = e.target.closest('#todo-groups .ed-prio button');
+    if (eprioBtn) { setEditPrio(Number(eprioBtn.dataset.eprio)); return; }
+
     var sortBtn = e.target.closest('#todo-sort button');
     if (sortBtn) { setSort(sortBtn.dataset.sort); return; }
 
@@ -253,7 +357,11 @@ var App = (function () {
 
     var act = el.dataset.act;
     if (act === 'toggle-todo') { toggleTodo(el.dataset.id); return; }
+    if (act === 'edit-todo') { editTodo(el.dataset.id); return; }
+    if (act === 'save-todo') { saveTodo(el.dataset.id); return; }
+    if (act === 'cancel-edit') { cancelEdit(); return; }
     if (act === 'del-todo') { delTodo(el.dataset.id); return; }
+    if (act === 'clear-done') { clearDone(); return; }
 
     if (act === 'export' || act === 'import') {
       UI.toast('备份功能会在最后一步接入');
@@ -280,6 +388,26 @@ var App = (function () {
 
     var due = document.getElementById('todo-due');
     if (due) due.addEventListener('input', hideFormErr);
+
+    /* 就地编辑：回车保存、Esc 取消；输入时收起红字 */
+    var groups = document.getElementById('todo-groups');
+    if (groups) {
+      groups.addEventListener('keydown', function (e) {
+        if (!state.editingId) return;
+        if (e.key === 'Escape') { e.preventDefault(); cancelEdit(); return; }
+        if (e.key === 'Enter' && e.target && e.target.id === 'ed-text') {
+          e.preventDefault();
+          saveTodo(state.editingId);
+        }
+      });
+
+      groups.addEventListener('input', function (e) {
+        if (e.target && e.target.id === 'ed-text') {
+          var err = document.getElementById('ed-err');
+          if (err) { err.textContent = ''; err.hidden = true; }
+        }
+      });
+    }
   }
 
   /* ---------- 启动 ---------- */

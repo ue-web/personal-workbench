@@ -2,6 +2,7 @@
    视图层：输入 State，输出 HTML 字符串
    不读写数据库，不绑定事件（设计 §2.3）
    第 3 步：待办列表与侧栏计数
+   第 4 步：待办统计条、就地编辑、清空已完成入口
    ========================================================= */
 
 var Views = (function () {
@@ -41,7 +42,58 @@ var Views = (function () {
     return Util.formatCN(t.due);
   }
 
-  function todoRow(t, today) {
+  /* 统计条四项（需求 §2.3〔建议〕） */
+  function todoStats(state) {
+    var today = Util.todayStr();
+    var open = (state.todos || []).filter(function (t) { return !t.done; });
+    var overdue = open.filter(function (t) { return t.due && t.due < today; });
+    var todayDue = open.filter(function (t) { return t.due === today; });
+    var done = (state.todos || []).filter(function (t) { return t.done; });
+
+    function item(label, val, tone) {
+      return '<div class="stat">'
+        + '<span class="stat-lb">' + label + '</span>'
+        + '<span class="stat-val' + (tone ? ' ' + tone : '') + '">' + val + '</span>'
+        + '</div>';
+    }
+
+    return item('未完成', open.length, '')
+      + item('今天到期', todayDue.length, 'accent')
+      + item('已逾期', overdue.length, overdue.length ? 'warn' : '')
+      + item('已完成', done.length, 'ok');
+  }
+
+  /* 就地编辑行（R-22 / R-35）：整行换成表单，字段预填原值 */
+  function editRow(t, prio) {
+    var cur = prio || t.priority;
+
+    function pbtn(v, label) {
+      return '<button type="button" data-eprio="' + v + '"'
+        + (cur === v ? ' class="on"' : '') + '>' + label + '</button>';
+    }
+
+    return '<div class="row todo-row editing" data-edit-id="' + Util.esc(t.id) + '">'
+      + '<div class="edit-box">'
+      + '<input type="text" class="input ed-text" id="ed-text" maxlength="200"'
+      + ' placeholder="要做什么" value="' + Util.esc(t.text) + '">'
+      + '<div class="ed-line">'
+      + '<input type="date" class="input ed-date" id="ed-date" value="' + Util.esc(t.due) + '">'
+      + '<div class="seg ed-prio" role="group" aria-label="优先级">'
+      + pbtn(3, '高') + pbtn(2, '中') + pbtn(1, '低')
+      + '</div>'
+      + '<span class="ed-spacer"></span>'
+      + '<button type="button" class="btn btn-primary btn-sm" data-act="save-todo"'
+      + ' data-id="' + Util.esc(t.id) + '">保存</button>'
+      + '<button type="button" class="btn btn-sm" data-act="cancel-edit">取消</button>'
+      + '</div>'
+      + '<div class="form-err" id="ed-err" hidden></div>'
+      + '</div>'
+      + '</div>';
+  }
+
+  function todoRow(t, today, editingId, editPrio) {
+    if (editingId === t.id) return editRow(t, editPrio);
+
     var overdue = !t.done && t.due && t.due < today;
     var cls = 'todo-row' + (overdue ? ' overdue' : '') + (t.done ? ' done' : '');
     var due = dueText(t, today);
@@ -59,20 +111,28 @@ var Views = (function () {
       + (due ? '<span class="due">' + Util.esc(due) + '</span>' : '')
       + '</div>'
       + '</div>'
+      + '<div class="r-actions">'
+      + '<button class="btn btn-ghost btn-sm" data-act="edit-todo" data-id="'
+      + Util.esc(t.id) + '">编辑</button>'
       + '<button class="btn btn-ghost btn-sm" data-act="del-todo" data-id="'
       + Util.esc(t.id) + '">删除</button>'
+      + '</div>'
       + '</div>';
   }
 
-  function todoGroup(title, items, today, opts) {
+  function todoGroup(title, items, today, opts, state) {
     if (!items.length) return '';   /* R-31：空分组不显示标题 */
     var o = opts || {};
     return '<div class="grp-title' + (o.tone ? ' ' + o.tone : '') + '">'
-      + Util.esc(title)
+      + '<span class="gt-name">' + Util.esc(title) + '</span>'
       + '<span class="grp-cnt">' + items.length + '</span>'
+      + '<span class="gt-line"></span>'
+      + (o.action || '')
       + '</div>'
       + '<div class="list">'
-      + items.map(function (t) { return todoRow(t, today); }).join('')
+      + items.map(function (t) {
+        return todoRow(t, today, state.editingId, state.editPrio);
+      }).join('')
       + '</div>';
   }
 
@@ -102,12 +162,18 @@ var Views = (function () {
         + '<div class="empty-main">未完成的事都做完了</div>'
         + '</div>';
     }
-    html += todoGroup('已逾期', groups.overdue, today, { tone: 'red' });
-    html += todoGroup('今天', groups.today, today, {});
-    html += todoGroup('本周内', groups.week, today, {});
-    html += todoGroup('以后', groups.later, today, {});
-    html += todoGroup('没定日期', groups.none, today, {});
-    html += todoGroup('已完成', done, today, { tone: 'muted' });
+    html += todoGroup('已逾期', groups.overdue, today, { tone: 'red' }, state);
+    html += todoGroup('今天', groups.today, today, {}, state);
+    html += todoGroup('本周内', groups.week, today, {}, state);
+    html += todoGroup('以后', groups.later, today, {}, state);
+    html += todoGroup('没定日期', groups.none, today, {}, state);
+    html += todoGroup('已完成', done, today, {
+      tone: 'muted',
+      /* R-36：有已完成时给清空入口 */
+      action: done.length
+        ? '<button class="btn btn-sm btn-ghost gt-act" data-act="clear-done">清空已完成</button>'
+        : ''
+    }, state);
 
     return html;
   }
@@ -128,6 +194,7 @@ var Views = (function () {
 
   return {
     todo: todo,
+    todoStats: todoStats,
     navCounts: navCounts
   };
 })();
