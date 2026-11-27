@@ -451,7 +451,7 @@ nav.nav button.on svg{opacity:1;}
 .tag.on{background:var(--accent);border-color:var(--accent);color:#fff;}
 .tag.on em{color:rgba(255,255,255,.72);}
 
-.idea-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;}
+.idea-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;align-items:start;}
 .idea-grid > .empty{
   grid-column:1 / -1;background:var(--surface-2);border-style:dashed;
   border-radius:var(--radius-sm);padding:32px 16px;
@@ -490,6 +490,33 @@ nav.nav button.on svg{opacity:1;}
 .idea-tile.editing .it-body{padding:11px 12px 2px;}
 .ed-it-text{width:100%;background:#fff;}
 .ed-it-field{width:100%;margin-top:8px;background:#fff;}
+
+/* ---------- 灵感配图（第 9 步） ---------- */
+.if-media{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:9px;}
+.if-hint{font-size:11.5px;color:var(--faint);}
+
+.prev-box{margin-top:9px;}
+.prev-box[hidden]{display:none;}
+.prev{
+  display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:100%;
+  padding:8px 12px 8px 8px;border:1px solid var(--line);
+  border-radius:var(--radius-sm);background:var(--surface-2);
+}
+.prev-img{
+  display:block;width:62px;height:62px;object-fit:cover;
+  border:1px solid var(--line-2);border-radius:5px;background:#fff;flex:0 0 auto;
+}
+.prev-meta{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;}
+.prev-ed{margin-top:9px;}
+.prev-empty{background:var(--surface);border-style:dashed;}
+
+.it-img{
+  overflow:hidden;background:var(--surface-2);border-bottom:1px solid var(--line);
+  border-radius:calc(var(--radius-sm) - 1px) calc(var(--radius-sm) - 1px) 0 0;
+}
+.it-img img{display:block;width:100%;max-height:320px;object-fit:contain;}
+
+.ed-img-box{margin-top:8px;}
 
 .empty-btn{display:inline-block;margin-top:11px;}
 .input:disabled{background:var(--surface-2);color:var(--faint);cursor:not-allowed;}

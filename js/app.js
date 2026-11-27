@@ -37,7 +37,10 @@ var App = (function () {
     ideas: [],                          /* 全部灵感 */
     ideaKeyword: '',                    /* 灵感搜索词 */
     ideaTag: '',                        /* 灵感标签筛选，空 = 全部 */
-    ideaEditId: null                    /* 正在就地编辑的灵感 id */
+    ideaEditId: null,                   /* 正在就地编辑的灵感 id */
+    pendingImage: null,                 /* 待存图片 { blob, w, h, size, url } */
+    editImage: null,                    /* 编辑态图片，同上；null = 这条没图 */
+    imgTarget: 'add'                    /* 隐藏 file input 的下一次去向 */
   };
 
   /* ---------- 路由 ---------- */
@@ -598,6 +601,191 @@ var App = (function () {
     return null;
   }
 
+  /* ---------- 灵感配图（R-38 ~ R-41） ---------- */
+
+  /* 卡片里的图片不能靠字符串拼，得挂 objectURL；重绘前必须释放上一批，
+     否则滚几次列表就泄漏几百 MB（设计 §3.3 特意点出的坑） */
+  var listImgUrls = [];
+
+  function releaseOne(item) {
+    if (item && item.url) {
+      try { URL.revokeObjectURL(item.url); } catch (ignore) {}
+      item.url = '';
+    }
+  }
+
+  function releaseListImgs() {
+    for (var i = 0; i < listImgUrls.length; i++) {
+      try { URL.revokeObjectURL(listImgUrls[i]); } catch (ignore) {}
+    }
+    listImgUrls = [];
+  }
+
+  function mountIdeaImages() {
+    releaseListImgs();
+
+    var nodes = document.querySelectorAll('#idea-list .it-img[data-img-id]');
+    for (var i = 0; i < nodes.length; i++) {
+      var it = findIdea(nodes[i].getAttribute('data-img-id'));
+      if (!it || !it.image) continue;
+
+      var url;
+      try { url = URL.createObjectURL(it.image); } catch (e) { continue; }
+      listImgUrls.push(url);
+
+      var img = document.createElement('img');
+      img.src = url;
+      img.alt = '';
+      img.loading = 'lazy';
+      nodes[i].appendChild(img);
+    }
+  }
+
+  /* R-39：长边 1200px、JPEG 0.82、白底；顺带把画布与 objectURL 都收拾干净 */
+  function compressImage(file) {
+    return new Promise(function (resolve, reject) {
+      var v = Valid.image(file);
+      if (!v.ok) { reject({ message: v.msg }); return; }
+
+      var src = URL.createObjectURL(file);
+      var img = new Image();
+
+      function fail(msg) {
+        try { URL.revokeObjectURL(src); } catch (ignore) {}
+        reject({ message: msg || '这张图读不出来，换一张试试' });
+      }
+
+      img.onload = function () {
+        var w = img.naturalWidth || img.width;
+        var h = img.naturalHeight || img.height;
+        if (!w || !h) { fail(); return; }
+
+        var MAX = 1200;
+        var scale = Math.min(1, MAX / Math.max(w, h));
+        var tw = Math.max(1, Math.round(w * scale));
+        var th = Math.max(1, Math.round(h * scale));
+
+        var cv = document.createElement('canvas');
+        cv.width = tw;
+        cv.height = th;
+
+        var ctx = cv.getContext('2d');
+        /* 透明 PNG 直接转 JPEG 会变黑，先铺白底 */
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, tw, th);
+        ctx.drawImage(img, 0, 0, tw, th);
+
+        cv.toBlob(function (blob) {
+          try { URL.revokeObjectURL(src); } catch (ignore) {}
+          cv.width = 0;
+          cv.height = 0;
+          if (!blob) { reject({ message: '这张图转不出来，换一张试试' }); return; }
+          resolve({ blob: blob, w: tw, h: th, size: blob.size });
+        }, 'image/jpeg', 0.82);
+      };
+
+      img.onerror = function () { fail(); };
+      img.src = src;
+    });
+  }
+
+  function handleImageFile(file, target) {
+    if (target !== 'edit' && state.ideaEditId) {
+      UI.toast('先保存或取消正在编辑的那条');
+      return;
+    }
+
+    compressImage(file).then(function (r) {
+      var item = {
+        blob: r.blob, w: r.w, h: r.h, size: r.size,
+        url: URL.createObjectURL(r.blob)
+      };
+
+      if (target === 'edit') {
+        if (!state.ideaEditId) { releaseOne(item); return; }
+        releaseOne(state.editImage);        /* R-40：再选一张 = 替换 */
+        state.editImage = item;
+        refreshEditImg();
+      } else {
+        releaseOne(state.pendingImage);
+        state.pendingImage = item;
+        renderPendingPreview();
+      }
+
+      hideIdeaErr();
+      UI.toast('图片就绪，约 ' + Util.fileSize(item.size));
+    }).catch(function (err) {
+      UI.toast((err && err.message) || '这张图读不出来，换一张试试');
+    });
+  }
+
+  function pickImage(target) {
+    if (target === 'edit' && !state.ideaEditId) {
+      UI.toast('先点「编辑」再换图');
+      return;
+    }
+    state.imgTarget = (target === 'edit') ? 'edit' : 'add';
+
+    var input = document.getElementById('idea-file');
+    if (!input) return;
+    input.value = '';      /* 同一张图选第二次也要能触发 change */
+    input.click();
+  }
+
+  function removeImage(target) {
+    if (target === 'edit') {
+      if (!state.ideaEditId) return;
+      releaseOne(state.editImage);
+      state.editImage = null;
+      refreshEditImg();
+      UI.toast('保存后这张图就没了');
+      return;
+    }
+    releaseOne(state.pendingImage);
+    state.pendingImage = null;
+    renderPendingPreview();
+  }
+
+  function renderPendingPreview() {
+    var box = document.getElementById('idea-preview');
+    if (!box) return;
+    box.innerHTML = Views.imgPrevInner(state.pendingImage);
+    box.hidden = !state.pendingImage;
+  }
+
+  function refreshEditImg() {
+    var box = document.getElementById('ied-img');
+    if (box) box.innerHTML = Views.imgEditInner(state.editImage);
+  }
+
+  /* Ctrl+V 粘贴截图：只接管灵感页的两个文字框，没图就完全不干扰正常粘贴 */
+  function onIdeaPaste(e) {
+    var t = e.target;
+    if (!t || t.tagName !== 'TEXTAREA') return;
+    if (t.id !== 'idea-text' && t.id !== 'ied-text') return;
+
+    var dt = e.clipboardData || window.clipboardData;
+    if (!dt) return;
+
+    var file = null;
+    var i;
+    if (dt.items && dt.items.length) {
+      for (i = 0; i < dt.items.length; i++) {
+        if (dt.items[i].kind === 'file' && /^image\//i.test(dt.items[i].type)) {
+          file = dt.items[i].getAsFile();
+          if (file) break;
+        }
+      }
+    }
+    if (!file && dt.files && dt.files.length) {
+      if (/^image\//i.test(dt.files[0].type)) file = dt.files[0];
+    }
+    if (!file) return;
+
+    e.preventDefault();
+    handleImageFile(file, t.id === 'ied-text' ? 'edit' : 'add');
+  }
+
   function renderIdeas() {
     var bar = document.getElementById('idea-tags-bar');
     if (bar) bar.innerHTML = Views.ideaTagBar(state.ideas, state.ideaTag);
@@ -606,7 +794,12 @@ var App = (function () {
     if (cnt) cnt.textContent = Views.ideaCount(state);
 
     var list = document.getElementById('idea-list');
-    if (list) list.innerHTML = Views.ideaList(state);
+    if (list) {
+      list.innerHTML = Views.ideaList(state);
+      mountIdeaImages();
+    }
+
+    renderPendingPreview();
 
     /* 就地编辑时锁住搜索框：列表会重绘，别把手里没保存的内容冲掉 */
     var search = document.getElementById('idea-search');
@@ -656,14 +849,15 @@ var App = (function () {
     if (!tg.ok) { showIdeaErr(tg.msg); if (tagsEl) tagsEl.focus(); return; }
 
     var now = Date.now();
+    var pic = state.pendingImage;
     var rec = {
       id: Util.uid(),
       text: t.value,
       url: u.value,
       tags: tg.value,
-      image: null,
-      imageW: 0,
-      imageH: 0,
+      image: pic ? pic.blob : null,
+      imageW: pic ? pic.w : 0,
+      imageH: pic ? pic.h : 0,
       createdAt: now,
       updatedAt: now
     };
@@ -678,6 +872,8 @@ var App = (function () {
         if (textEl) textEl.value = '';
         if (urlEl) urlEl.value = '';
         if (tagsEl) tagsEl.value = '';
+        releaseOne(state.pendingImage);
+        state.pendingImage = null;
         var cleared = unmaskIdea(rec);
         renderIdeas();
         if (textEl) textEl.focus();
@@ -695,6 +891,23 @@ var App = (function () {
     var it = findIdea(id);
     if (!it) return;
 
+    /* 把这条现有的图读到编辑态里；blob 是引用，不动原记录 */
+    releaseOne(state.editImage);
+    state.editImage = null;
+    if (it.image) {
+      try {
+        state.editImage = {
+          blob: it.image,
+          w: it.imageW || 0,
+          h: it.imageH || 0,
+          size: it.image.size || 0,
+          url: URL.createObjectURL(it.image)
+        };
+      } catch (ignore) {
+        state.editImage = null;
+      }
+    }
+
     state.ideaEditId = id;
     renderIdeas();
 
@@ -707,6 +920,8 @@ var App = (function () {
 
   function cancelIdeaEdit() {
     if (!state.ideaEditId) return;
+    releaseOne(state.editImage);
+    state.editImage = null;
     state.ideaEditId = null;
     renderIdeas();
   }
@@ -737,10 +952,15 @@ var App = (function () {
     rec.text = t.value;
     rec.url = u.value;
     rec.tags = tg.value;
+    rec.image = (state.editImage && state.editImage.blob) || null;
+    rec.imageW = rec.image ? state.editImage.w : 0;
+    rec.imageH = rec.image ? state.editImage.h : 0;
     rec.updatedAt = Date.now();
 
     Store.put('ideas', rec)
       .then(function () {
+        releaseOne(state.editImage);
+        state.editImage = null;
         state.ideaEditId = null;
         return reloadIdeas();
       })
@@ -889,6 +1109,8 @@ var App = (function () {
     if (act === 'save-idea') { saveIdea(el.dataset.id); return; }
     if (act === 'del-idea') { delIdea(el.dataset.id); return; }
     if (act === 'idea-clear') { clearIdeaFilter(); return; }
+    if (act === 'pick-img') { pickImage(el.dataset.target); return; }
+    if (act === 'img-del') { removeImage(el.dataset.target); return; }
 
     if (act === 'month') { shiftMonth(Number(el.dataset.d)); return; }
     if (act === 'month-now') { setMonth(Util.fmtMonth(new Date())); return; }
@@ -1001,6 +1223,19 @@ var App = (function () {
     if (search) {
       search.addEventListener('input', function (e) { setIdeaKeyword(e.target.value); });
     }
+
+    /* 选图：add 表单与编辑态共用同一个隐藏 input */
+    var fileInput = document.getElementById('idea-file');
+    if (fileInput) {
+      fileInput.addEventListener('change', function () {
+        var f = fileInput.files && fileInput.files[0];
+        if (f) handleImageFile(f, state.imgTarget);
+        fileInput.value = '';
+      });
+    }
+
+    var panel = document.getElementById('panel-ideas');
+    if (panel) panel.addEventListener('paste', onIdeaPaste);
 
     /* 就地编辑：Esc 取消、Ctrl / Cmd + Enter 保存；输入时收起红字 */
     var list = document.getElementById('idea-list');

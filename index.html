@@ -173,6 +173,11 @@
             </div>
             <button type="submit" class="btn btn-primary if-submit">存下来</button>
           </div>
+          <div class="if-media">
+            <button type="button" class="btn btn-ghost btn-sm" data-act="pick-img" data-target="add">选择图片</button>
+            <span class="if-hint">也可以直接 Ctrl+V 粘贴截图</span>
+          </div>
+          <div class="prev-box" id="idea-preview" hidden></div>
           <div class="form-err" id="idea-err" hidden></div>
         </form>
 
@@ -195,6 +200,9 @@
 </div>
 
 <div id="toast"></div>
+
+<!-- 选图共用一个隐藏的 file input：add / edit 两个入口靠 state.imgTarget 区分 -->
+<input type="file" id="idea-file" accept="image/*" hidden>
 
 <!-- 全站唯一的确认弹层（删除、清空、导入共用） -->
 <div class="modal" id="modal" hidden>

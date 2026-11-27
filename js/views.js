@@ -487,6 +487,36 @@ var Views = (function () {
     return '筛出 ' + shown + ' / 共 ' + total + ' 条';
   }
 
+  /* 图片预览条：objectURL 由 app 层创建后传进来，这层只拼字符串（R-40 一条一个） */
+  function imgPrevInner(item) {
+    if (!item || !item.url) return '';
+    return '<div class="prev">'
+      + '<img class="prev-img" src="' + Util.esc(item.url) + '" alt="">'
+      + '<span class="prev-meta">约 ' + Util.esc(Util.fileSize(item.size)) + '</span>'
+      + '<button type="button" class="btn btn-ghost btn-sm" data-act="img-del"'
+      + ' data-target="add">移除这张图</button>'
+      + '</div>';
+  }
+
+  /* 编辑态里的图片块：没图给「加一张」，有图给「换一张 / 移除」 */
+  function imgEditInner(item) {
+    if (item && item.url) {
+      return '<div class="prev prev-ed">'
+        + '<img class="prev-img" src="' + Util.esc(item.url) + '" alt="">'
+        + '<span class="prev-meta">约 ' + Util.esc(Util.fileSize(item.size)) + '</span>'
+        + '<button type="button" class="btn btn-ghost btn-sm" data-act="pick-img"'
+        + ' data-target="edit">换一张</button>'
+        + '<button type="button" class="btn btn-ghost btn-sm" data-act="img-del"'
+        + ' data-target="edit">移除</button>'
+        + '</div>';
+    }
+    return '<div class="prev prev-ed prev-empty">'
+      + '<button type="button" class="btn btn-ghost btn-sm" data-act="pick-img"'
+      + ' data-target="edit">加一张图</button>'
+      + '<span class="if-hint">或按 Ctrl+V 粘贴截图</span>'
+      + '</div>';
+  }
+
   function ideaTile(it) {
     /* R-43：链接新窗口打开并带 noopener；只认 http(s)，脏数据不渲染成可点链接 */
     var url = String(it.url || '');
@@ -502,7 +532,13 @@ var Views = (function () {
         }).join('') + '</div>'
       : '';
 
+    /* 图片是 Blob，字符串里放不进去：留个占位，渲染完由 app 层挂 <img> 与 objectURL */
+    var pic = it.image
+      ? '<div class="it-img" data-img-id="' + Util.esc(it.id) + '"></div>'
+      : '';
+
     return '<div class="idea-tile">'
+      + pic
       + '<div class="it-body">'
       + '<div class="idea-text">' + Util.esc(it.text) + '</div>'
       + link + tags
@@ -519,8 +555,8 @@ var Views = (function () {
       + '</div>';
   }
 
-  /* R-50：就地展开，文字 / 链接 / 标签都可改（图片在第 9 步接） */
-  function ideaEditTile(it) {
+  /* R-50：就地展开，文字 / 链接 / 标签 / 图片都可改 */
+  function ideaEditTile(it, state) {
     return '<div class="idea-tile editing" data-edit-id="' + Util.esc(it.id) + '">'
       + '<div class="it-body">'
       + '<textarea class="area ed-it-text" id="ied-text" rows="4" maxlength="2000">'
@@ -530,6 +566,9 @@ var Views = (function () {
       + '<input type="text" class="input ed-it-field" id="ied-tags" maxlength="100"'
       + ' placeholder="标签（逗号或空格分隔，最多 5 个）"'
       + ' value="' + Util.esc((it.tags || []).join(', ')) + '">'
+      + '<div class="ed-img-box" id="ied-img">'
+      + imgEditInner((state && state.editImage) || null)
+      + '</div>'
       + '<div class="form-err" id="ied-err" hidden></div>'
       + '</div>'
       + '<div class="it-foot">'
@@ -565,7 +604,7 @@ var Views = (function () {
     }
 
     return list.map(function (it) {
-      return state.ideaEditId === it.id ? ideaEditTile(it) : ideaTile(it);
+      return state.ideaEditId === it.id ? ideaEditTile(it, state) : ideaTile(it);
     }).join('');
   }
 
@@ -603,6 +642,8 @@ var Views = (function () {
     ideaTagBar: ideaTagBar,
     ideaCount: ideaCount,
     ideaList: ideaList,
+    imgPrevInner: imgPrevInner,
+    imgEditInner: imgEditInner,
     navCounts: navCounts
   };
 })();

@@ -81,6 +81,14 @@ var Util = (function () {
     });
   }
 
+  /* ---- 文件体积：图片预览上的「约 128 KB」 ---- */
+  function fileSize(bytes) {
+    var b = Number(bytes) || 0;
+    if (b < 1024) return b + ' B';
+    if (b < 1048576) return Math.round(b / 1024) + ' KB';
+    return (b / 1048576).toFixed(1) + ' MB';
+  }
+
   /* ---- 文本 ---- */
   function esc(s) {
     return String(s == null ? '' : s)
@@ -110,6 +118,7 @@ var Util = (function () {
     fromCents: fromCents,
     sumCents: sumCents,
     fmtMoney: fmtMoney,
+    fileSize: fileSize,
     esc: esc,
     uid: uid
   };
@@ -187,7 +196,19 @@ var Valid = (function () {
     return { ok: true, value: s };
   }
 
-  return { money: money, text: text, url: url, tags: tags, dateStr: dateStr };
+  /* 图片（V-08）：只收 image/*，原图不超过 10MB */
+  function image(file) {
+    if (!file) return { ok: false, msg: '没拿到图片文件' };
+    if (!/^image\//i.test(file.type || '')) {
+      return { ok: false, msg: '这不是图片文件' };
+    }
+    if (Number(file.size) > 10 * 1024 * 1024) {
+      return { ok: false, msg: '图片太大了，换一张小一点的' };
+    }
+    return { ok: true, value: file };
+  }
+
+  return { money: money, text: text, url: url, tags: tags, dateStr: dateStr, image: image };
 })();
 
 
