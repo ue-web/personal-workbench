@@ -1,0 +1,29 @@
+# 统一换行符规则：仓库内按文本自动规范化，避免跨平台假 diff
+* text=auto
+
+# 脚本按平台保持各自换行
+*.sh   text eol=lf
+*.bash text eol=lf
+*.cmd  text eol=crlf
+*.bat  text eol=crlf
+*.ps1  text eol=crlf
+
+# 二进制文件不做任何转换
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.svg   text
+*.pdf   binary
+*.zip   binary
+*.gz    binary
+*.jar   binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+
+# 锁文件：diff 里不展示内容，避免评审噪音
+package-lock.json  linguist-generated=true -diff
+pnpm-lock.yaml     linguist-generated=true -diff
+yarn.lock          linguist-generated=true -diff
