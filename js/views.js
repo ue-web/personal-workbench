@@ -3,6 +3,7 @@
    不读写数据库，不绑定事件（设计 §2.3）
    第 3 步：待办列表与侧栏计数
    第 4 步：待办统计条、就地编辑、清空已完成入口
+   第 5 步：收支月份标题、月度汇总、按日期分组的流水
    ========================================================= */
 
 var Views = (function () {
@@ -178,6 +179,105 @@ var Views = (function () {
     return html;
   }
 
+  /* ---------- 收支 ---------- */
+
+  function monthLabel(key) {
+    var p = String(key).split('-');
+    return p[0] + '年' + Number(p[1]) + '月';
+  }
+
+  /* 负数要显示成 −¥12.00，而不是 ¥-12.00 */
+  function money(cents) {
+    var s = Util.fmtMoney(Math.abs(cents) / 100);
+    return cents < 0 ? '−' + s : s;
+  }
+
+  /* R-16：月度汇总四项；R-10：求和一律先转「分」再累加 */
+  function finStats(rows) {
+    var inc = 0;
+    var exp = 0;
+
+    (rows || []).forEach(function (r) {
+      if (r.type === 'income') inc += Util.toCents(r.amount);
+      else exp += Util.toCents(r.amount);
+    });
+
+    var bal = inc - exp;
+
+    function cell(lb, val, cls) {
+      return '<div class="stat">'
+        + '<span class="stat-lb">' + lb + '</span>'
+        + '<span class="stat-val' + (cls ? ' ' + cls : '') + '">' + val + '</span>'
+        + '</div>';
+    }
+
+    return cell('本月收入', money(inc), inc ? 'ok' : '')
+      + cell('本月支出', money(exp), exp ? 'warn' : '')
+      /* R-07：结余允许为负，负数用支出色 */
+      + cell('结余', money(bal), bal < 0 ? 'warn' : (bal > 0 ? 'ok' : ''))
+      + cell('本月笔数', (rows || []).length + ' 笔', '');
+  }
+
+  function finRow(r) {
+    var isExp = r.type === 'expense';
+    /* R-15：备注为空时主标题回退显示分类名；此时不再重复显示分类标签 */
+    var title = r.note || r.category;
+    var chip = r.note
+      ? '<span class="cat-chip">' + Util.esc(r.category) + '</span>'
+      : '';
+
+    return '<div class="row fin-row">'
+      + chip
+      + '<div class="r-main"><div class="r-title">' + Util.esc(title) + '</div></div>'
+      + '<div class="r-amt ' + (isExp ? 'exp' : 'inc') + '">'
+      + (isExp ? '−' : '+') + Util.fmtMoney(r.amount) + '</div>'
+      + '</div>';
+  }
+
+  /* 流水：日期倒序；同一天内后记的排上面 */
+  function finList(rows) {
+    var list = (rows || []).slice().sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
+
+    if (!list.length) {
+      return '<div class="empty">'
+        + '<div class="empty-ico">¥</div>'
+        + '<div class="empty-main">这个月还没有记账</div>'
+        + '<div class="empty-sub">在上面填个金额，点「记一笔」就记下了</div>'
+        + '</div>';
+    }
+
+    var groups = {};
+    var order = [];
+    list.forEach(function (r) {
+      if (!groups[r.date]) { groups[r.date] = []; order.push(r.date); }
+      groups[r.date].push(r);
+    });
+
+    return order.map(function (day) {
+      var dayRows = groups[day];
+      var exp = 0;
+      var inc = 0;
+
+      dayRows.forEach(function (r) {
+        if (r.type === 'income') inc += Util.toCents(r.amount);
+        else exp += Util.toCents(r.amount);
+      });
+
+      var parts = [];
+      if (exp) parts.push('支出 ' + money(exp));
+      if (inc) parts.push('收入 ' + money(inc));
+
+      return '<div class="day-head">'
+        + '<span class="dh-date">' + Util.esc(Util.formatCN(day)) + '</span>'
+        + '<span class="dh-sum">' + parts.join(' · ') + '</span>'
+        + '</div>'
+        + '<div class="list">' + dayRows.map(finRow).join('') + '</div>';
+    }).join('');
+  }
+
   /* ---------- 侧栏计数 ---------- */
   function navCounts(state) {
     var today = Util.todayStr();
@@ -195,6 +295,9 @@ var Views = (function () {
   return {
     todo: todo,
     todoStats: todoStats,
+    monthLabel: monthLabel,
+    finStats: finStats,
+    finList: finList,
     navCounts: navCounts
   };
 })();

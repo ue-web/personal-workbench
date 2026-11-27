@@ -24,7 +24,10 @@ var App = (function () {
     todoSort: 'due',
     prio: 2,
     editingId: null,
-    editPrio: null
+    editPrio: null,
+    month: Util.fmtMonth(new Date()),   /* 收支当前显示月份 YYYY-MM */
+    finance: [],                        /* 当前月流水 */
+    finType: 'expense'
   };
 
   /* ---------- 路由 ---------- */
@@ -53,6 +56,7 @@ var App = (function () {
     if (main) main.scrollTop = 0;
 
     if (name === 'todo') renderTodo();
+    if (name === 'finance') renderFinance();
 
     if (!skipHash && parseHash() !== name) location.hash = '#/' + name;
   }
@@ -294,6 +298,137 @@ var App = (function () {
     }).catch(dbToast);
   }
 
+  /* ---------- 收支 ---------- */
+  /* R-11：记录归属哪个月由 date 前 7 位决定，与创建时间无关 */
+  function reloadFinance() {
+    return Store.all('finance').then(function (rows) {
+      state.finance = rows.filter(function (r) {
+        return String(r.date || '').slice(0, 7) === state.month;
+      });
+    });
+  }
+
+  function renderFinance() {
+    var lb = document.getElementById('fin-month');
+    if (lb) lb.textContent = Views.monthLabel(state.month);
+
+    var stats = document.getElementById('fin-stats');
+    if (stats) stats.innerHTML = Views.finStats(state.finance);
+
+    var list = document.getElementById('fin-list');
+    if (list) list.innerHTML = Views.finList(state.finance);
+  }
+
+  /* 切换月份时把日期框对齐到该月，避免「看着 9 月记一笔，结果跑到 11 月」 */
+  function syncFinDate() {
+    var el = document.getElementById('fin-date');
+    if (!el) return;
+
+    if (state.month === Util.fmtMonth(new Date())) {
+      el.value = Util.todayStr();
+      return;
+    }
+    var day = Number(Util.todayStr().slice(8, 10));
+    var max = Util.daysInMonth(state.month);
+    el.value = state.month + '-' + Util.pad(Math.min(day, max));
+  }
+
+  function setMonth(key) {
+    state.month = key;
+    return reloadFinance().then(function () {
+      renderFinance();
+      syncFinDate();
+    }).catch(dbToast);
+  }
+
+  function shiftMonth(delta) {
+    return setMonth(Util.addMonths(state.month, delta));
+  }
+
+  function setFinType(t) {
+    state.finType = (t === 'income') ? 'income' : 'expense';
+    Array.prototype.forEach.call(document.querySelectorAll('#fin-type button'), function (b) {
+      b.classList.toggle('on', b.dataset.v === state.finType);
+    });
+    fillCategories();   /* R-14：分类整体替换并重置为第一项 */
+  }
+
+  function fillCategories() {
+    var sel = document.getElementById('fin-category');
+    if (!sel) return;
+
+    var list = CATEGORIES[state.finType] || [];
+    sel.innerHTML = list.map(function (c) {
+      return '<option value="' + Util.esc(c) + '">' + Util.esc(c) + '</option>';
+    }).join('');
+    if (list.length) sel.value = list[0];
+  }
+
+  function showFinErr(msg) {
+    var el = document.getElementById('fin-err');
+    if (!el) return;
+    el.textContent = msg;
+    el.hidden = false;
+  }
+
+  function hideFinErr() {
+    var el = document.getElementById('fin-err');
+    if (el) { el.textContent = ''; el.hidden = true; }
+  }
+
+  function addFinance() {
+    var amtEl = document.getElementById('fin-amount');
+    var catEl = document.getElementById('fin-category');
+    var dateEl = document.getElementById('fin-date');
+    var noteEl = document.getElementById('fin-note');
+
+    var m = Valid.money(amtEl ? amtEl.value : '');
+    if (!m.ok) { showFinErr(m.msg); if (amtEl) amtEl.focus(); return; }
+
+    var d = Valid.dateStr(dateEl ? dateEl.value : '');
+    if (!d.ok) { showFinErr(d.msg); return; }
+    if (!d.value) { showFinErr('选一个日期'); return; }
+
+    var note = String(noteEl ? noteEl.value : '').trim();
+    if (note.length > 200) { showFinErr('备注太长了，精简到 200 字以内'); return; }
+
+    /* V-05：分类必须属于当前类型的预设 */
+    var cats = CATEGORIES[state.finType] || [];
+    var cat = catEl ? catEl.value : '';
+    if (cats.indexOf(cat) < 0) cat = cats[0];
+
+    var rec = {
+      id: Util.uid(),
+      type: state.finType,
+      amount: m.value,
+      category: cat,
+      date: d.value,
+      note: note,
+      createdAt: Date.now()
+    };
+
+    /* R-13：日期不在当前显示月份时，保存后自动切到该月 */
+    var target = d.value.slice(0, 7);
+    var switched = target !== state.month;
+    if (switched) state.month = target;
+
+    var btn = document.querySelector('.ff-submit');
+    if (btn) btn.disabled = true;
+
+    Store.put('finance', rec)
+      .then(reloadFinance)
+      .then(function () {
+        hideFinErr();
+        if (amtEl) amtEl.value = '';
+        if (noteEl) noteEl.value = '';
+        renderFinance();
+        if (amtEl) amtEl.focus();
+        UI.toast(switched ? ('已记下，已切到 ' + Views.monthLabel(target)) : '已记下');
+      })
+      .catch(dbToast)
+      .then(function () { if (btn) btn.disabled = false; });
+  }
+
   /* ---------- 存储自检面板（仅 ?debug=1 时出现） ---------- */
   var debugOn = /[?&]debug=1\b/.test(location.search);
 
@@ -352,6 +487,9 @@ var App = (function () {
     var sortBtn = e.target.closest('#todo-sort button');
     if (sortBtn) { setSort(sortBtn.dataset.sort); return; }
 
+    var ftypeBtn = e.target.closest('#fin-type button');
+    if (ftypeBtn) { setFinType(ftypeBtn.dataset.v); return; }
+
     var el = e.target.closest('[data-act]');
     if (!el) return;
 
@@ -362,6 +500,9 @@ var App = (function () {
     if (act === 'cancel-edit') { cancelEdit(); return; }
     if (act === 'del-todo') { delTodo(el.dataset.id); return; }
     if (act === 'clear-done') { clearDone(); return; }
+
+    if (act === 'month') { shiftMonth(Number(el.dataset.d)); return; }
+    if (act === 'month-now') { setMonth(Util.fmtMonth(new Date())); return; }
 
     if (act === 'export' || act === 'import') {
       UI.toast('备份功能会在最后一步接入');
@@ -377,7 +518,6 @@ var App = (function () {
   function bindForm() {
     var form = document.getElementById('todo-form');
     if (!form) return;
-
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       addTodo();
@@ -410,6 +550,21 @@ var App = (function () {
     }
   }
 
+  function bindFinForm() {
+    var form = document.getElementById('fin-form');
+    if (form) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        addFinance();
+      });
+    }
+
+    ['fin-amount', 'fin-date', 'fin-note'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('input', hideFinErr);
+    });
+  }
+
   /* ---------- 启动 ---------- */
   function normalizeHash(name) {
     var target = '#/' + name;
@@ -430,6 +585,11 @@ var App = (function () {
     showTab(name, true);
     document.addEventListener('click', onClick);
     bindForm();
+    bindFinForm();
+
+    /* 收支表单初值：日期默认今天（R-12），分类按当前类型填充 */
+    syncFinDate();
+    fillCategories();
 
     window.addEventListener('hashchange', function () {
       var next = parseHash() || 'overview';
@@ -437,10 +597,13 @@ var App = (function () {
     });
 
     Store.open()
-      .then(reloadTodos)
+      .then(function () {
+        return Promise.all([reloadTodos(), reloadFinance()]);
+      })
       .then(function () {
         state.dbError = '';
         renderTodo();
+        renderFinance();
       })
       .catch(function (e) {
         state.dbError = e.code || 'UNKNOWN';

@@ -3,6 +3,12 @@
    无 DOM 依赖的部分（Util、Valid）可直接在控制台调用测试
    ========================================================= */
 
+/* 预设分类（需求 §2.2；R-14：固定预设，不可自定义） */
+var CATEGORIES = {
+  expense: ['餐饮', '交通', '购物', '居住', '娱乐', '医疗', '人情', '其他'],
+  income: ['工资', '奖金', '兼职', '理财', '其他']
+};
+
 var Util = (function () {
   'use strict';
 
@@ -42,6 +48,16 @@ var Util = (function () {
   function dayDiff(a, b) {
     var ms = parseDate(b).getTime() - parseDate(a).getTime();
     return Math.round(ms / 86400000);
+  }
+
+  /* ---- 月份：YYYY-MM 加减与当月天数 ---- */
+  function addMonths(key, n) {
+    var p = String(key).split('-');
+    return fmtMonth(new Date(Number(p[0]), Number(p[1]) - 1 + n, 1));
+  }
+  function daysInMonth(key) {
+    var p = String(key).split('-');
+    return new Date(Number(p[0]), Number(p[1]), 0).getDate();
   }
 
   /* ---- 金额：元与分互转，累加一律用分 ---- */
@@ -88,6 +104,8 @@ var Util = (function () {
     formatCN: formatCN,
     formatShort: formatShort,
     dayDiff: dayDiff,
+    addMonths: addMonths,
+    daysInMonth: daysInMonth,
     toCents: toCents,
     fromCents: fromCents,
     sumCents: sumCents,

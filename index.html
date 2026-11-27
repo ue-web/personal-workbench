@@ -72,14 +72,58 @@
       </section>
 
       <section id="panel-finance" hidden>
-        <div class="ph ph-strip">月份切换与本月汇总 · 第 5 步接入</div>
-        <div class="ph ph-mid">记一笔表单 · 第 5 步接入</div>
-        <div class="grid-2" style="margin-top:16px">
+
+        <div class="month-bar">
+          <div class="month-nav">
+            <button type="button" data-act="month" data-d="-1" aria-label="上个月">‹</button>
+            <div class="month-label" id="fin-month">—</div>
+            <button type="button" data-act="month" data-d="1" aria-label="下个月">›</button>
+          </div>
+          <button type="button" class="btn btn-sm month-now" data-act="month-now">回到本月</button>
+        </div>
+
+        <div class="stats stats-flat" id="fin-stats"></div>
+
+        <form class="fin-form" id="fin-form" autocomplete="off">
+          <div class="ff-row">
+            <div class="field">
+              <label class="ff-lb" for="fin-amount">金额</label>
+              <input type="text" id="fin-amount" class="input ff-amount"
+                     inputmode="decimal" placeholder="0.00">
+            </div>
+            <div class="field">
+              <span class="ff-lb">类型</span>
+              <div class="seg" id="fin-type" role="group" aria-label="收支类型">
+                <button type="button" data-v="expense" class="on">支出</button>
+                <button type="button" data-v="income">收入</button>
+              </div>
+            </div>
+            <div class="field">
+              <label class="ff-lb" for="fin-category">分类</label>
+              <select id="fin-category" class="input ff-select"></select>
+            </div>
+            <div class="field">
+              <label class="ff-lb" for="fin-date">日期</label>
+              <input type="date" id="fin-date" class="input ff-date">
+            </div>
+            <div class="field ff-field-note">
+              <label class="ff-lb" for="fin-note">备注（可不填）</label>
+              <input type="text" id="fin-note" class="input" maxlength="200"
+                     placeholder="这笔钱花在哪了">
+            </div>
+            <button type="submit" class="btn btn-primary ff-submit">记一笔</button>
+          </div>
+          <div class="form-err" id="fin-err" hidden></div>
+        </form>
+
+        <div class="sec-title">流水明细</div>
+        <div id="fin-list"></div>
+
+        <div class="grid-2" style="margin-top:20px">
           <div class="ph ph-mid">支出分类饼图 · 第 7 步接入</div>
           <div class="ph ph-mid">收入分类饼图 · 第 7 步接入</div>
         </div>
         <div class="ph ph-mid" style="margin-top:16px">最近 6 个月趋势 · 第 7 步接入</div>
-        <div class="ph ph-tall" style="margin-top:16px">流水明细 · 第 5 步接入</div>
       </section>
 
       <section id="panel-todo" hidden>
