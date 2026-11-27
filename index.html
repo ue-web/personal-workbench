@@ -36,6 +36,7 @@
       <button data-tab="ideas">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.9a4.1 4.1 0 0 1 2.6 7.2c-.4.4-.6.8-.6 1.3H6c0-.5-.2-.9-.6-1.3A4.1 4.1 0 0 1 8 1.9Z"/><path d="M6.4 12.3h3.2M7 14h2"/></svg>
         <span class="nav-lb">灵感</span>
+        <span class="nav-count" id="cnt-ideas" hidden></span>
       </button>
     </nav>
 
@@ -152,8 +153,40 @@
       </section>
 
       <section id="panel-ideas" hidden>
-        <div class="ph ph-mid">存一条灵感表单 · 第 8 步接入</div>
-        <div class="ph ph-tall" style="margin-top:16px">灵感列表与搜索 · 第 8 步接入</div>
+
+        <form class="card idea-form" id="idea-form" autocomplete="off">
+          <div class="card-head">
+            <span class="card-title">存一条灵感</span>
+            <span class="card-sub">想到什么就写下来（Ctrl + Enter 直接存）</span>
+          </div>
+          <textarea id="idea-text" class="area" rows="3" maxlength="2000"
+                    placeholder="想到什么就写下来…"></textarea>
+          <div class="if-row">
+            <div class="field if-url">
+              <label class="ff-lb" for="idea-url">链接（可不填）</label>
+              <input type="text" id="idea-url" class="input" maxlength="500" placeholder="https://">
+            </div>
+            <div class="field if-tags">
+              <label class="ff-lb" for="idea-tags">标签（可不填，最多 5 个）</label>
+              <input type="text" id="idea-tags" class="input" maxlength="100"
+                     placeholder="前端, 想法">
+            </div>
+            <button type="submit" class="btn btn-primary if-submit">存下来</button>
+          </div>
+          <div class="form-err" id="idea-err" hidden></div>
+        </form>
+
+        <div class="card idea-lib">
+          <div class="card-head">
+            <span class="card-title">灵感库</span>
+            <span class="card-sub" id="idea-count"></span>
+          </div>
+          <div class="searchbar">
+            <input type="search" id="idea-search" class="input" placeholder="搜索文字、链接或标签">
+          </div>
+          <div class="tag-bar" id="idea-tags-bar"></div>
+          <div class="idea-grid" id="idea-list"></div>
+        </div>
       </section>
 
     </div>

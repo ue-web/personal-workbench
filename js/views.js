@@ -6,6 +6,7 @@
    第 5 步：收支月份标题、月度汇总、按日期分组的流水
    第 6 步：收支流水行内的编辑 / 删除入口与编辑态表单
    第 7 步：支出 / 收入双饼图与最近 6 个月柱状图
+   第 8 步：灵感的卡片列表、搜索 / 标签筛选与就地编辑
    ========================================================= */
 
 var Views = (function () {
@@ -421,6 +422,153 @@ var Views = (function () {
       + '</div>';
   }
 
+  /* ---------- 灵感 ---------- */
+
+  /* 今年只写「11月27日」，跨年补上年份，免得看不出是哪一年的想法 */
+  function ideaDate(ts) {
+    var d = new Date(ts || 0);
+    if (isNaN(d.getTime())) return '';
+    var md = (d.getMonth() + 1) + '月' + d.getDate() + '日';
+    return d.getFullYear() === new Date().getFullYear()
+      ? md
+      : (d.getFullYear() + '年' + md);
+  }
+
+  /* R-45：文字、链接、标签都不区分大小写，包含即命中 */
+  function ideaMatched(it, kw) {
+    if (!kw) return true;
+    var hay = (String(it.text || '') + ' ' + String(it.url || '') + ' '
+      + (it.tags || []).join(' ')).toLowerCase();
+    return hay.indexOf(kw) >= 0;
+  }
+
+  /* R-47：先按标签筛，再在结果里搜；一律按 createdAt 倒序 */
+  function ideaFilter(ideas, keyword, tag) {
+    var kw = String(keyword || '').trim().toLowerCase();
+    return (ideas || []).filter(function (it) {
+      if (tag && (it.tags || []).indexOf(tag) < 0) return false;
+      return ideaMatched(it, kw);
+    }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+  }
+
+  /* R-48：每个标签带条数，条数多的排前面，同条数按笔画外的字典序 */
+  function tagCounts(ideas) {
+    var map = {};
+    (ideas || []).forEach(function (it) {
+      (it.tags || []).forEach(function (t) { map[t] = (map[t] || 0) + 1; });
+    });
+    return Object.keys(map).map(function (t) {
+      return { tag: t, count: map[t] };
+    }).sort(function (a, b) {
+      if (b.count !== a.count) return b.count - a.count;
+      return a.tag < b.tag ? -1 : 1;
+    });
+  }
+
+  function ideaTagBar(ideas, active) {
+    var list = tagCounts(ideas);
+    if (!list.length) return '';
+
+    return '<span class="tb-lb">标签</span>'
+      + '<button type="button" class="tag' + (active ? '' : ' on') + '"'
+      + ' data-act="idea-tag" data-tag="">全部<em>' + (ideas || []).length + '</em></button>'
+      + list.map(function (x) {
+        return '<button type="button" class="tag' + (active === x.tag ? ' on' : '') + '"'
+          + ' data-act="idea-tag" data-tag="' + Util.esc(x.tag) + '">'
+          + Util.esc(x.tag) + '<em>' + x.count + '</em></button>';
+      }).join('');
+  }
+
+  /* 灵感库右上角的条数说明：有筛选时同时给出筛出数与总数 */
+  function ideaCount(state) {
+    var total = (state.ideas || []).length;
+    var shown = ideaFilter(state.ideas, state.ideaKeyword, state.ideaTag).length;
+    if (shown === total) return total ? ('共 ' + total + ' 条') : '';
+    return '筛出 ' + shown + ' / 共 ' + total + ' 条';
+  }
+
+  function ideaTile(it) {
+    /* R-43：链接新窗口打开并带 noopener；只认 http(s)，脏数据不渲染成可点链接 */
+    var url = String(it.url || '');
+    var link = /^https?:\/\//i.test(url)
+      ? '<a class="idea-link" href="' + Util.esc(url) + '"'
+        + ' target="_blank" rel="noopener noreferrer">' + Util.esc(url) + '</a>'
+      : '';
+
+    var tags = (it.tags && it.tags.length)
+      ? '<div class="tags">' + it.tags.map(function (t) {
+          return '<button type="button" class="tag" data-act="idea-tag" data-tag="'
+            + Util.esc(t) + '">#' + Util.esc(t) + '</button>';
+        }).join('') + '</div>'
+      : '';
+
+    return '<div class="idea-tile">'
+      + '<div class="it-body">'
+      + '<div class="idea-text">' + Util.esc(it.text) + '</div>'
+      + link + tags
+      + '</div>'
+      + '<div class="it-foot">'
+      + '<span class="it-date">' + Util.esc(ideaDate(it.createdAt)) + '</span>'
+      + '<span class="it-acts">'
+      + '<button type="button" class="btn btn-ghost btn-sm" data-act="edit-idea"'
+      + ' data-id="' + Util.esc(it.id) + '">编辑</button>'
+      + '<button type="button" class="btn btn-ghost btn-sm" data-act="del-idea"'
+      + ' data-id="' + Util.esc(it.id) + '">删除</button>'
+      + '</span>'
+      + '</div>'
+      + '</div>';
+  }
+
+  /* R-50：就地展开，文字 / 链接 / 标签都可改（图片在第 9 步接） */
+  function ideaEditTile(it) {
+    return '<div class="idea-tile editing" data-edit-id="' + Util.esc(it.id) + '">'
+      + '<div class="it-body">'
+      + '<textarea class="area ed-it-text" id="ied-text" rows="4" maxlength="2000">'
+      + Util.esc(it.text) + '</textarea>'
+      + '<input type="text" class="input ed-it-field" id="ied-url" maxlength="500"'
+      + ' placeholder="链接（可不填）" value="' + Util.esc(it.url || '') + '">'
+      + '<input type="text" class="input ed-it-field" id="ied-tags" maxlength="100"'
+      + ' placeholder="标签（逗号或空格分隔，最多 5 个）"'
+      + ' value="' + Util.esc((it.tags || []).join(', ')) + '">'
+      + '<div class="form-err" id="ied-err" hidden></div>'
+      + '</div>'
+      + '<div class="it-foot">'
+      + '<span class="it-date">' + Util.esc(ideaDate(it.createdAt)) + '</span>'
+      + '<span class="it-acts">'
+      + '<button type="button" class="btn btn-primary btn-sm" data-act="save-idea"'
+      + ' data-id="' + Util.esc(it.id) + '">保存</button>'
+      + '<button type="button" class="btn btn-sm" data-act="cancel-edit">取消</button>'
+      + '</span>'
+      + '</div>'
+      + '</div>';
+  }
+
+  function ideaList(state) {
+    var list = ideaFilter(state.ideas, state.ideaKeyword, state.ideaTag);
+
+    if (!list.length) {
+      var filtering = String(state.ideaKeyword || '').trim() || state.ideaTag;
+      if (!filtering) {
+        return '<div class="empty">'
+          + '<div class="empty-ico">✦</div>'
+          + '<div class="empty-main">还没有存过灵感</div>'
+          + '<div class="empty-sub">在上面写点东西，顺手打个标签，以后好找</div>'
+          + '</div>';
+      }
+      /* R-49：无结果给一次清空筛选的出口 */
+      return '<div class="empty">'
+        + '<div class="empty-ico">✦</div>'
+        + '<div class="empty-main">没有匹配的灵感</div>'
+        + '<div class="empty-sub">换个关键词，或点「全部」看所有标签</div>'
+        + '<button type="button" class="btn btn-sm empty-btn" data-act="idea-clear">清空筛选</button>'
+        + '</div>';
+    }
+
+    return list.map(function (it) {
+      return state.ideaEditId === it.id ? ideaEditTile(it) : ideaTile(it);
+    }).join('');
+  }
+
   /* ---------- 侧栏计数 ---------- */
   function navCounts(state) {
     var today = Util.todayStr();
@@ -428,11 +576,20 @@ var Views = (function () {
     var overdue = open.filter(function (t) { return t.due && t.due < today; });
 
     var el = document.getElementById('cnt-todo');
-    if (!el) return;
-    el.textContent = open.length;
-    el.hidden = open.length === 0;
-    el.classList.toggle('warn', overdue.length > 0);
-    el.title = overdue.length ? (overdue.length + ' 条已逾期') : '';
+    if (el) {
+      el.textContent = open.length;
+      el.hidden = open.length === 0;
+      el.classList.toggle('warn', overdue.length > 0);
+      el.title = overdue.length ? (overdue.length + ' 条已逾期') : '';
+    }
+
+    var ideaEl = document.getElementById('cnt-ideas');
+    if (ideaEl) {
+      var total = (state.ideas || []).length;
+      ideaEl.textContent = total;
+      ideaEl.hidden = total === 0;
+      ideaEl.title = total ? (total + ' 条灵感') : '';
+    }
   }
 
   return {
@@ -442,6 +599,10 @@ var Views = (function () {
     finStats: finStats,
     finList: finList,
     finCharts: finCharts,
+    ideaFilter: ideaFilter,
+    ideaTagBar: ideaTagBar,
+    ideaCount: ideaCount,
+    ideaList: ideaList,
     navCounts: navCounts
   };
 })();

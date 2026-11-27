@@ -5,6 +5,7 @@
    第 3 步：待办闭环（新增 / 勾选 / 删除 / 分组 / 两种排序）
    第 5 步：收支记账、按月切换与流水汇总
    第 6 步：收支就地编辑、删除与跨月移动提示
+   第 8 步：灵感的新增、就地编辑、删除与搜索 / 标签筛选
    ========================================================= */
 var App = (function () {
   'use strict';
@@ -32,7 +33,11 @@ var App = (function () {
     financeAll: [],                     /* 全部流水，6 个月柱状图要用 */
     finType: 'expense',
     finEditId: null,                    /* 正在就地编辑的流水 id */
-    finEditType: 'expense'              /* 编辑态里选中的收支类型 */
+    finEditType: 'expense',             /* 编辑态里选中的收支类型 */
+    ideas: [],                          /* 全部灵感 */
+    ideaKeyword: '',                    /* 灵感搜索词 */
+    ideaTag: '',                        /* 灵感标签筛选，空 = 全部 */
+    ideaEditId: null                    /* 正在就地编辑的灵感 id */
   };
 
   /* ---------- 路由 ---------- */
@@ -62,6 +67,7 @@ var App = (function () {
 
     if (name === 'todo') renderTodo();
     if (name === 'finance') renderFinance();
+    if (name === 'ideas') renderIdeas();
 
     if (!skipHash && parseHash() !== name) location.hash = '#/' + name;
   }
@@ -578,6 +584,222 @@ var App = (function () {
     }).catch(dbToast);
   }
 
+  /* ---------- 灵感（R-38 ~ R-51） ---------- */
+  function reloadIdeas() {
+    return Store.all('ideas').then(function (rows) {
+      state.ideas = rows;
+    });
+  }
+
+  function findIdea(id) {
+    for (var i = 0; i < state.ideas.length; i++) {
+      if (state.ideas[i].id === id) return state.ideas[i];
+    }
+    return null;
+  }
+
+  function renderIdeas() {
+    var bar = document.getElementById('idea-tags-bar');
+    if (bar) bar.innerHTML = Views.ideaTagBar(state.ideas, state.ideaTag);
+
+    var cnt = document.getElementById('idea-count');
+    if (cnt) cnt.textContent = Views.ideaCount(state);
+
+    var list = document.getElementById('idea-list');
+    if (list) list.innerHTML = Views.ideaList(state);
+
+    /* 就地编辑时锁住搜索框：列表会重绘，别把手里没保存的内容冲掉 */
+    var search = document.getElementById('idea-search');
+    if (search) search.disabled = !!state.ideaEditId;
+
+    Views.navCounts(state);
+  }
+
+  /* 刚存 / 刚改的这条被当前筛选挡住时自动放开筛选，避免「存完看不见」 */
+  function unmaskIdea(rec) {
+    if (Views.ideaFilter([rec], state.ideaKeyword, state.ideaTag).length) return false;
+
+    state.ideaKeyword = '';
+    state.ideaTag = '';
+    var search = document.getElementById('idea-search');
+    if (search) search.value = '';
+    return true;
+  }
+
+  function showIdeaErr(msg) {
+    var el = document.getElementById('idea-err');
+    if (el) { el.textContent = msg; el.hidden = false; }
+  }
+
+  function hideIdeaErr() {
+    var el = document.getElementById('idea-err');
+    if (el) { el.textContent = ''; el.hidden = true; }
+  }
+
+  function addIdea() {
+    if (state.ideaEditId) { UI.toast('先保存或取消正在编辑的那条'); return; }
+
+    var textEl = document.getElementById('idea-text');
+    var urlEl = document.getElementById('idea-url');
+    var tagsEl = document.getElementById('idea-tags');
+
+    /* V-09 */
+    var t = Valid.text(textEl ? textEl.value : '', 2000, '写点什么再存', '太长了，精简到 2000 字以内');
+    if (!t.ok) { showIdeaErr(t.msg); if (textEl) textEl.focus(); return; }
+
+    /* V-10 */
+    var u = Valid.url(urlEl ? urlEl.value : '');
+    if (!u.ok) { showIdeaErr(u.msg); if (urlEl) urlEl.focus(); return; }
+
+    /* V-11 */
+    var tg = Valid.tags(tagsEl ? tagsEl.value : '');
+    if (!tg.ok) { showIdeaErr(tg.msg); if (tagsEl) tagsEl.focus(); return; }
+
+    var now = Date.now();
+    var rec = {
+      id: Util.uid(),
+      text: t.value,
+      url: u.value,
+      tags: tg.value,
+      image: null,
+      imageW: 0,
+      imageH: 0,
+      createdAt: now,
+      updatedAt: now
+    };
+
+    var btn = document.querySelector('.if-submit');
+    if (btn) btn.disabled = true;
+
+    Store.put('ideas', rec)
+      .then(reloadIdeas)
+      .then(function () {
+        hideIdeaErr();
+        if (textEl) textEl.value = '';
+        if (urlEl) urlEl.value = '';
+        if (tagsEl) tagsEl.value = '';
+        var cleared = unmaskIdea(rec);
+        renderIdeas();
+        if (textEl) textEl.focus();
+        UI.toast(cleared ? '已存下，已清空筛选' : '已存下');
+      })
+      .catch(dbToast)
+      .then(function () { if (btn) btn.disabled = false; });
+  }
+
+  function editIdea(id) {
+    if (state.ideaEditId && state.ideaEditId !== id) {
+      UI.toast('先保存或取消正在编辑的那条');
+      return;
+    }
+    var it = findIdea(id);
+    if (!it) return;
+
+    state.ideaEditId = id;
+    renderIdeas();
+
+    var el = document.getElementById('ied-text');
+    if (el) {
+      el.focus();
+      try { el.setSelectionRange(el.value.length, el.value.length); } catch (ignore) {}
+    }
+  }
+
+  function cancelIdeaEdit() {
+    if (!state.ideaEditId) return;
+    state.ideaEditId = null;
+    renderIdeas();
+  }
+
+  function saveIdea(id) {
+    var it = findIdea(id);
+    if (!it) return;
+
+    var textEl = document.getElementById('ied-text');
+    var urlEl = document.getElementById('ied-url');
+    var tagsEl = document.getElementById('ied-tags');
+
+    function fail(msg) {
+      var el = document.getElementById('ied-err');
+      if (el) { el.textContent = msg; el.hidden = false; }
+    }
+
+    var t = Valid.text(textEl ? textEl.value : '', 2000, '写点什么再存', '太长了，精简到 2000 字以内');
+    if (!t.ok) { fail(t.msg); if (textEl) textEl.focus(); return; }
+
+    var u = Valid.url(urlEl ? urlEl.value : '');
+    if (!u.ok) { fail(u.msg); if (urlEl) urlEl.focus(); return; }
+
+    var tg = Valid.tags(tagsEl ? tagsEl.value : '');
+    if (!tg.ok) { fail(tg.msg); if (tagsEl) tagsEl.focus(); return; }
+
+    var rec = clone(it);
+    rec.text = t.value;
+    rec.url = u.value;
+    rec.tags = tg.value;
+    rec.updatedAt = Date.now();
+
+    Store.put('ideas', rec)
+      .then(function () {
+        state.ideaEditId = null;
+        return reloadIdeas();
+      })
+      .then(function () {
+        var cleared = unmaskIdea(rec);
+        renderIdeas();
+        UI.toast(cleared ? '已保存，已清空筛选' : '已保存');
+      })
+      .catch(dbToast);
+  }
+
+  /* R-51：删除二次确认 */
+  function delIdea(id) {
+    if (state.ideaEditId) { UI.toast('先保存或取消正在编辑的那条'); return; }
+
+    var it = findIdea(id);
+    if (!it) return;
+
+    var brief = it.text.length > 18 ? it.text.slice(0, 18) + '…' : it.text;
+
+    UI.confirm({
+      title: '删除这条灵感？',
+      msg: '「' + brief + '」删掉就找不回来了。',
+      okText: '删除'
+    }).then(function (ok) {
+      if (!ok) return;
+      return Store.remove('ideas', id).then(reloadIdeas).then(function () {
+        renderIdeas();
+        UI.toast('已删除');
+      });
+    }).catch(dbToast);
+  }
+
+  /* R-48：再点一次已选中的标签 = 取消筛选 */
+  function setIdeaTag(tag) {
+    if (state.ideaEditId) { UI.toast('先保存或取消正在编辑的那条'); return; }
+    var t = tag || '';
+    state.ideaTag = (t && state.ideaTag === t) ? '' : t;
+    renderIdeas();
+  }
+
+  /* R-46：搜索 150ms 防抖，别每敲一个字就重绘整个列表 */
+  var ideaSearchTimer = null;
+  function setIdeaKeyword(kw) {
+    clearTimeout(ideaSearchTimer);
+    ideaSearchTimer = setTimeout(function () {
+      state.ideaKeyword = kw;
+      renderIdeas();
+    }, 150);
+  }
+
+  function clearIdeaFilter() {
+    state.ideaKeyword = '';
+    state.ideaTag = '';
+    var search = document.getElementById('idea-search');
+    if (search) search.value = '';
+    renderIdeas();
+  }
+
   /* ---------- 存储自检面板（仅 ?debug=1 时出现） ---------- */
   var debugOn = /[?&]debug=1\b/.test(location.search);
 
@@ -651,6 +873,7 @@ var App = (function () {
     if (act === 'save-todo') { saveTodo(el.dataset.id); return; }
     if (act === 'cancel-edit') {
       if (state.finEditId) cancelFinEdit();
+      else if (state.ideaEditId) cancelIdeaEdit();
       else cancelEdit();
       return;
     }
@@ -660,6 +883,12 @@ var App = (function () {
     if (act === 'edit-fin') { editFinance(el.dataset.id); return; }
     if (act === 'save-fin') { saveFinance(el.dataset.id); return; }
     if (act === 'del-fin') { delFinance(el.dataset.id); return; }
+
+    if (act === 'idea-tag') { setIdeaTag(el.dataset.tag); return; }
+    if (act === 'edit-idea') { editIdea(el.dataset.id); return; }
+    if (act === 'save-idea') { saveIdea(el.dataset.id); return; }
+    if (act === 'del-idea') { delIdea(el.dataset.id); return; }
+    if (act === 'idea-clear') { clearIdeaFilter(); return; }
 
     if (act === 'month') { shiftMonth(Number(el.dataset.d)); return; }
     if (act === 'month-now') { setMonth(Util.fmtMonth(new Date())); return; }
@@ -743,6 +972,55 @@ var App = (function () {
     });
   }
 
+  function bindIdeaForm() {
+    var form = document.getElementById('idea-form');
+    if (form) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        addIdea();
+      });
+    }
+
+    ['idea-text', 'idea-url', 'idea-tags'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('input', hideIdeaErr);
+    });
+
+    /* 文字是多行的，回车要能换行，所以用 Ctrl / Cmd + Enter 直接存 */
+    var text = document.getElementById('idea-text');
+    if (text) {
+      text.addEventListener('keydown', function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          addIdea();
+        }
+      });
+    }
+
+    var search = document.getElementById('idea-search');
+    if (search) {
+      search.addEventListener('input', function (e) { setIdeaKeyword(e.target.value); });
+    }
+
+    /* 就地编辑：Esc 取消、Ctrl / Cmd + Enter 保存；输入时收起红字 */
+    var list = document.getElementById('idea-list');
+    if (!list) return;
+
+    list.addEventListener('keydown', function (e) {
+      if (!state.ideaEditId) return;
+      if (e.key === 'Escape') { e.preventDefault(); cancelIdeaEdit(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        saveIdea(state.ideaEditId);
+      }
+    });
+
+    list.addEventListener('input', function () {
+      var err = document.getElementById('ied-err');
+      if (err) { err.textContent = ''; err.hidden = true; }
+    });
+  }
+
   /* ---------- 启动 ---------- */
   function normalizeHash(name) {
     var target = '#/' + name;
@@ -764,6 +1042,7 @@ var App = (function () {
     document.addEventListener('click', onClick);
     bindForm();
     bindFinForm();
+    bindIdeaForm();
 
     /* 收支表单初值：日期默认今天（R-12），分类按当前类型填充 */
     syncFinDate();
@@ -776,12 +1055,13 @@ var App = (function () {
 
     Store.open()
       .then(function () {
-        return Promise.all([reloadTodos(), reloadFinance()]);
+        return Promise.all([reloadTodos(), reloadFinance(), reloadIdeas()]);
       })
       .then(function () {
         state.dbError = '';
         renderTodo();
         renderFinance();
+        renderIdeas();
       })
       .catch(function (e) {
         state.dbError = e.code || 'UNKNOWN';
