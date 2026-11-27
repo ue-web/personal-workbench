@@ -4,6 +4,7 @@
    第 3 步：待办列表与侧栏计数
    第 4 步：待办统计条、就地编辑、清空已完成入口
    第 5 步：收支月份标题、月度汇总、按日期分组的流水
+   第 6 步：收支流水行内的编辑 / 删除入口与编辑态表单
    ========================================================= */
 
 var Views = (function () {
@@ -218,7 +219,49 @@ var Views = (function () {
       + cell('本月笔数', (rows || []).length + ' 笔', '');
   }
 
-  function finRow(r) {
+  /* 收支编辑态（R-22）：整行换成表单，字段预填原值 */
+  function finEditRow(r, editType) {
+    var type = editType === 'income' ? 'income' : 'expense';
+    var cats = CATEGORIES[type] || [];
+
+    var opts = cats.map(function (c) {
+      return '<option value="' + Util.esc(c) + '"'
+        + (c === r.category ? ' selected' : '') + '>' + Util.esc(c) + '</option>';
+    }).join('');
+
+    function tbtn(v, label) {
+      return '<button type="button" data-ftype="' + v + '"'
+        + (type === v ? ' class="on"' : '') + '>' + label + '</button>';
+    }
+
+    return '<div class="row fin-row editing" data-edit-id="' + Util.esc(r.id) + '">'
+      + '<div class="edit-box">'
+      + '<div class="ed-line">'
+      + '<div class="seg ed-type" role="group" aria-label="收支类型">'
+      + tbtn('expense', '支出') + tbtn('income', '收入')
+      + '</div>'
+      + '<input type="text" class="input ed-amount" id="fed-amount" inputmode="decimal"'
+      + ' aria-label="金额" value="' + Util.esc(Number(r.amount).toFixed(2)) + '">'
+      + '<select class="input ed-cat" id="fed-cat" aria-label="分类">' + opts + '</select>'
+      + '<input type="date" class="input ed-date" id="fed-date" aria-label="日期"'
+      + ' value="' + Util.esc(r.date) + '">'
+      + '</div>'
+      + '<div class="ed-line">'
+      + '<input type="text" class="input ed-note" id="fed-note" maxlength="200"'
+      + ' placeholder="备注（可不填）" value="' + Util.esc(r.note || '') + '">'
+      + '<span class="ed-spacer"></span>'
+      + '<button type="button" class="btn btn-primary btn-sm" data-act="save-fin"'
+      + ' data-id="' + Util.esc(r.id) + '">保存</button>'
+      + '<button type="button" class="btn btn-sm" data-act="cancel-edit">取消</button>'
+      + '</div>'
+      + '<div class="form-err" id="fed-err" hidden></div>'
+      + '</div>'
+      + '</div>';
+  }
+
+  function finRow(r, state) {
+    if (state && state.finEditId === r.id) return finEditRow(r, state.finEditType);
+
     var isExp = r.type === 'expense';
     /* R-15：备注为空时主标题回退显示分类名；此时不再重复显示分类标签 */
     var title = r.note || r.category;
@@ -231,11 +274,17 @@ var Views = (function () {
       + '<div class="r-main"><div class="r-title">' + Util.esc(title) + '</div></div>'
       + '<div class="r-amt ' + (isExp ? 'exp' : 'inc') + '">'
       + (isExp ? '−' : '+') + Util.fmtMoney(r.amount) + '</div>'
+      + '<div class="r-actions">'
+      + '<button class="btn btn-ghost btn-sm" data-act="edit-fin" data-id="'
+      + Util.esc(r.id) + '">编辑</button>'
+      + '<button class="btn btn-ghost btn-sm" data-act="del-fin" data-id="'
+      + Util.esc(r.id) + '">删除</button>'
+      + '</div>'
       + '</div>';
   }
 
   /* 流水：日期倒序；同一天内后记的排上面 */
-  function finList(rows) {
+  function finList(rows, state) {
     var list = (rows || []).slice().sort(function (a, b) {
       if (a.date !== b.date) return a.date < b.date ? 1 : -1;
       return (b.createdAt || 0) - (a.createdAt || 0);
@@ -274,7 +323,9 @@ var Views = (function () {
         + '<span class="dh-date">' + Util.esc(Util.formatCN(day)) + '</span>'
         + '<span class="dh-sum">' + parts.join(' · ') + '</span>'
         + '</div>'
-        + '<div class="list">' + dayRows.map(finRow).join('') + '</div>';
+        + '<div class="list">' + dayRows.map(function (r) {
+          return finRow(r, state);
+        }).join('') + '</div>';
     }).join('');
   }
 

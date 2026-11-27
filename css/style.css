@@ -243,7 +243,7 @@ nav.nav button.on svg{opacity:1;}
 .r-actions{display:flex;gap:2px;flex:0 0 auto;opacity:.85;}
 .r-actions .btn-ghost{color:var(--faint);padding:4px 8px;}
 .r-actions .btn-ghost:hover{color:var(--text-2);border-color:var(--line);background:var(--surface-2);}
-.r-actions .btn-ghost[data-act="del-todo"]:hover{color:var(--expense);border-color:#e8c9bf;background:var(--expense-soft);}
+.r-actions .btn-ghost[data-act^="del-"]:hover{color:var(--expense);border-color:#e8c9bf;background:var(--expense-soft);}
 
 /* 就地编辑 */
 .todo-row.editing{padding:12px 13px;background:var(--surface-2);}
@@ -353,6 +353,12 @@ nav.nav button.on svg{opacity:1;}
 }
 .r-amt.exp{color:var(--expense);}
 .r-amt.inc{color:var(--income);}
+
+/* 收支就地编辑（R-22） */
+.fin-row.editing{padding:12px 13px;background:var(--surface-2);}
+.ed-amount{width:104px;flex:0 0 auto;background:#fff;text-align:right;font-variant-numeric:tabular-nums;}
+.ed-cat{width:104px;flex:0 0 auto;background:#fff;}
+.ed-note{flex:1;min-width:140px;background:#fff;}
 
 /* ---------- 栅格 ---------- */
 .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}

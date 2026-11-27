@@ -3,6 +3,8 @@
    第 1 步：标签路由与页面框架
    第 2 步：接上 util / store，并提供 ?debug=1 存储自检
    第 3 步：待办闭环（新增 / 勾选 / 删除 / 分组 / 两种排序）
+   第 5 步：收支记账、按月切换与流水汇总
+   第 6 步：收支就地编辑、删除与跨月移动提示
    ========================================================= */
 var App = (function () {
   'use strict';
@@ -27,7 +29,9 @@ var App = (function () {
     editPrio: null,
     month: Util.fmtMonth(new Date()),   /* 收支当前显示月份 YYYY-MM */
     finance: [],                        /* 当前月流水 */
-    finType: 'expense'
+    finType: 'expense',
+    finEditId: null,                    /* 正在就地编辑的流水 id */
+    finEditType: 'expense'              /* 编辑态里选中的收支类型 */
   };
 
   /* ---------- 路由 ---------- */
@@ -316,7 +320,7 @@ var App = (function () {
     if (stats) stats.innerHTML = Views.finStats(state.finance);
 
     var list = document.getElementById('fin-list');
-    if (list) list.innerHTML = Views.finList(state.finance);
+    if (list) list.innerHTML = Views.finList(state.finance, state);
   }
 
   /* 切换月份时把日期框对齐到该月，避免「看着 9 月记一笔，结果跑到 11 月」 */
@@ -334,6 +338,11 @@ var App = (function () {
   }
 
   function setMonth(key) {
+    /* 就地编辑时切月会重绘列表，把没保存的输入冲掉，先挡住 */
+    if (state.finEditId) {
+      UI.toast('先保存或取消正在编辑的那条');
+      return Promise.resolve();
+    }
     state.month = key;
     return reloadFinance().then(function () {
       renderFinance();
@@ -377,6 +386,8 @@ var App = (function () {
   }
 
   function addFinance() {
+    if (state.finEditId) { UI.toast('先保存或取消正在编辑的那条'); return; }
+
     var amtEl = document.getElementById('fin-amount');
     var catEl = document.getElementById('fin-category');
     var dateEl = document.getElementById('fin-date');
@@ -427,6 +438,138 @@ var App = (function () {
       })
       .catch(dbToast)
       .then(function () { if (btn) btn.disabled = false; });
+  }
+
+  /* ---------- 收支的就地编辑与删除（R-22 ~ R-25） ---------- */
+  function findFinance(id) {
+    for (var i = 0; i < state.finance.length; i++) {
+      if (state.finance[i].id === id) return state.finance[i];
+    }
+    return null;
+  }
+
+  function editFinance(id) {
+    if (state.finEditId && state.finEditId !== id) {
+      UI.toast('先保存或取消正在编辑的那条');
+      return;
+    }
+    var r = findFinance(id);
+    if (!r) return;
+
+    state.finEditId = id;
+    state.finEditType = r.type === 'income' ? 'income' : 'expense';
+    renderFinance();
+
+    var el = document.getElementById('fed-amount');
+    if (el) {
+      el.focus();
+      try { el.select(); } catch (ignore) {}
+    }
+  }
+
+  function cancelFinEdit() {
+    if (!state.finEditId) return;
+    state.finEditId = null;
+    state.finEditType = 'expense';
+    renderFinance();
+  }
+
+  /* 编辑态里换收支类型：只换这一行的分类下拉，不整页重绘，免得冲掉已输入内容 */
+  function setFinEditType(t) {
+    if (!state.finEditId) return;
+    state.finEditType = (t === 'income') ? 'income' : 'expense';
+
+    Array.prototype.forEach.call(document.querySelectorAll('#fin-list .ed-type button'), function (b) {
+      b.classList.toggle('on', b.dataset.ftype === state.finEditType);
+    });
+
+    var sel = document.getElementById('fed-cat');
+    if (!sel) return;
+    var list = CATEGORIES[state.finEditType] || [];
+    sel.innerHTML = list.map(function (c) {
+      return '<option value="' + Util.esc(c) + '">' + Util.esc(c) + '</option>';
+    }).join('');
+    if (list.length) sel.value = list[0];
+  }
+
+  function saveFinance(id) {
+    var r = findFinance(id);
+    if (!r) return;
+
+    var amtEl = document.getElementById('fed-amount');
+    var catEl = document.getElementById('fed-cat');
+    var dateEl = document.getElementById('fed-date');
+    var noteEl = document.getElementById('fed-note');
+    var errEl = document.getElementById('fed-err');
+
+    function fail(msg) {
+      if (errEl) { errEl.textContent = msg; errEl.hidden = false; }
+    }
+
+    var m = Valid.money(amtEl ? amtEl.value : '');
+    if (!m.ok) { fail(m.msg); if (amtEl) amtEl.focus(); return; }
+
+    var d = Valid.dateStr(dateEl ? dateEl.value : '');
+    if (!d.ok) { fail(d.msg); return; }
+    if (!d.value) { fail('选一个日期'); return; }
+
+    var note = String(noteEl ? noteEl.value : '').trim();
+    if (note.length > 200) { fail('备注太长了，精简到 200 字以内'); return; }
+
+    /* V-05：分类必须属于当前类型的预设 */
+    var cats = CATEGORIES[state.finEditType] || [];
+    var cat = catEl ? catEl.value : '';
+    if (cats.indexOf(cat) < 0) cat = cats[0];
+
+    var rec = clone(r);
+    rec.type = state.finEditType;
+    rec.amount = m.value;
+    rec.category = cat;
+    rec.date = d.value;
+    rec.note = note;
+
+    /* R-23：日期改到别的月份，保存后切过去，避免"改完看不见" */
+    var target = d.value.slice(0, 7);
+    var moved = target !== state.month;
+
+    Store.put('finance', rec)
+      .then(function () {
+        state.finEditId = null;
+        state.finEditType = 'expense';
+        if (moved) state.month = target;
+        return reloadFinance();
+      })
+      .then(function () {
+        renderFinance();
+        if (moved) syncFinDate();
+        UI.toast(moved ? ('已保存，已移到 ' + Views.monthLabel(target)) : '已保存');
+      })
+      .catch(dbToast);
+  }
+
+  /* R-24 / R-25：删除二次确认，删完重算汇总与流水 */
+  function delFinance(id) {
+    if (state.finEditId) {
+      UI.toast('先保存或取消正在编辑的那条');
+      return;
+    }
+    var r = findFinance(id);
+    if (!r) return;
+
+    var name = r.note || r.category;
+    var brief = name.length > 16 ? name.slice(0, 16) + '…' : name;
+
+    UI.confirm({
+      title: '删除这笔记录？',
+      msg: '「' + brief + ' ' + Util.fmtMoney(r.amount) + '」删掉就找不回来了。',
+      okText: '删除'
+    }).then(function (ok) {
+      if (!ok) return;
+      return Store.remove('finance', id).then(reloadFinance).then(function () {
+        renderFinance();
+        UI.toast('已删除');
+      });
+    }).catch(dbToast);
   }
 
   /* ---------- 存储自检面板（仅 ?debug=1 时出现） ---------- */
@@ -490,6 +633,9 @@ var App = (function () {
     var ftypeBtn = e.target.closest('#fin-type button');
     if (ftypeBtn) { setFinType(ftypeBtn.dataset.v); return; }
 
+    var feditBtn = e.target.closest('#fin-list .ed-type button');
+    if (feditBtn) { setFinEditType(feditBtn.dataset.ftype); return; }
+
     var el = e.target.closest('[data-act]');
     if (!el) return;
 
@@ -497,9 +643,17 @@ var App = (function () {
     if (act === 'toggle-todo') { toggleTodo(el.dataset.id); return; }
     if (act === 'edit-todo') { editTodo(el.dataset.id); return; }
     if (act === 'save-todo') { saveTodo(el.dataset.id); return; }
-    if (act === 'cancel-edit') { cancelEdit(); return; }
+    if (act === 'cancel-edit') {
+      if (state.finEditId) cancelFinEdit();
+      else cancelEdit();
+      return;
+    }
     if (act === 'del-todo') { delTodo(el.dataset.id); return; }
     if (act === 'clear-done') { clearDone(); return; }
+
+    if (act === 'edit-fin') { editFinance(el.dataset.id); return; }
+    if (act === 'save-fin') { saveFinance(el.dataset.id); return; }
+    if (act === 'del-fin') { delFinance(el.dataset.id); return; }
 
     if (act === 'month') { shiftMonth(Number(el.dataset.d)); return; }
     if (act === 'month-now') { setMonth(Util.fmtMonth(new Date())); return; }
@@ -562,6 +716,24 @@ var App = (function () {
     ['fin-amount', 'fin-date', 'fin-note'].forEach(function (id) {
       var el = document.getElementById(id);
       if (el) el.addEventListener('input', hideFinErr);
+    });
+
+    /* 流水就地编辑：回车保存、Esc 取消；输入时收起红字 */
+    var list = document.getElementById('fin-list');
+    if (!list) return;
+
+    list.addEventListener('keydown', function (e) {
+      if (!state.finEditId) return;
+      if (e.key === 'Escape') { e.preventDefault(); cancelFinEdit(); return; }
+      if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT') {
+        e.preventDefault();
+        saveFinance(state.finEditId);
+      }
+    });
+
+    list.addEventListener('input', function (e) {
+      var err = document.getElementById('fed-err');
+      if (err) { err.textContent = ''; err.hidden = true; }
     });
   }
 
