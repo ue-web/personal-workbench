@@ -133,10 +133,16 @@ nav.nav button.on svg{opacity:1;}
 .side-foot{margin-top:auto;padding:16px 10px 4px;border-top:1px solid var(--line);}
 .backup-hint{
   display:flex;align-items:center;gap:7px;
-  font-size:11.5px;color:var(--warn);background:var(--warn-soft);
-  border:1px solid #eddcbb;border-radius:7px;padding:6px 10px;margin-bottom:10px;
+  font-size:11.5px;color:var(--muted);background:var(--bg-soft);
+  border:1px solid var(--line);border-radius:7px;padding:6px 10px;margin-bottom:10px;
+  transition:.18s;
 }
-.bh-dot{width:6px;height:6px;border-radius:50%;background:var(--warn);flex:0 0 auto;}
+.bh-dot{width:6px;height:6px;border-radius:50%;background:var(--faint);flex:0 0 auto;}
+/* R-62：超过 7 天（或从未备份）换成警示色并加粗 */
+.backup-hint.warn{
+  color:var(--warn);background:var(--warn-soft);border-color:#eddcbb;font-weight:600;
+}
+.backup-hint.warn .bh-dot{background:var(--warn);}
 .side-actions{display:flex;gap:6px;}
 .side-actions .btn{flex:1;padding:6px 8px;font-size:12px;text-align:center;}
 .side-tip{margin-top:9px;font-size:11px;color:var(--faint);line-height:1.5;letter-spacing:.2px;}

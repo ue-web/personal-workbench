@@ -6,6 +6,8 @@
    第 5 步：收支记账、按月切换与流水汇总
    第 6 步：收支就地编辑、删除与跨月移动提示
    第 8 步：灵感的新增、就地编辑、删除与搜索 / 标签筛选
+   第 10 步：概览页指标、卡片与小图
+   第 11 步：备份的导出 / 导入与备份提醒
    ========================================================= */
 var App = (function () {
   'use strict';
@@ -1115,6 +1117,172 @@ var App = (function () {
     });
   }
 
+  /* ========== 备份：导出 / 导入（设计 §5.6、§5.7） ========== */
+  var backupBusy = false;
+
+  function backupBtn(act) {
+    return document.querySelector('.side-actions [data-act="' + act + '"]');
+  }
+
+  /* R-61 ~ R-63：按日历天差判断要不要变警示色 */
+  function renderBackupHint() {
+    var box = document.querySelector('.backup-hint');
+    if (!box) return;
+
+    Store.getMeta('lastBackupAt', 0).then(function (at) {
+      var n = Number(at) || 0;
+      var text = '还没有备份过';
+      var warn = true;
+
+      if (n > 0) {
+        var days = Util.dayDiff(Util.fmtDate(new Date(n)), Util.todayStr());
+        if (!(days > 0)) days = 0;
+        text = days === 0 ? '上次备份：今天' : '上次备份：' + days + ' 天前';
+        warn = days > 7;
+      }
+
+      box.className = 'backup-hint' + (warn ? ' warn' : '');
+      box.innerHTML = '<span class="bh-dot"></span>' + Util.esc(text);
+      box.title = n > 0 ? '上次导出：' + new Date(n).toLocaleString('zh-CN') : '还没导出过备份';
+    }).catch(function () {
+      /* 库都打不开时保持 HTML 里的初始文案 */
+    });
+  }
+
+  function exportBackup() {
+    if (backupBusy) return;
+    backupBusy = true;
+
+    var btn = backupBtn('export');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '正在打包…';
+    }
+
+    Store.exportAll()
+      .then(function (bundle) {
+        var blob = new Blob([JSON.stringify(bundle)], { type: 'application/json' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'workbench-backup-' + Util.todayStr() + '.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        /* 下载是异步的，立刻回收会让文件变 0 字节 */
+        setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+
+        var i = bundle.counts;
+        var total = i.finance + i.todos + i.ideas;
+        return Store.setMeta('lastBackupAt', bundle.exportedAt).then(function () {
+          renderBackupHint();
+          UI.toast('已导出，共 ' + total + ' 条');
+        });
+      })
+      .catch(function (e) {
+        UI.toast(e && e.code === 'QUOTA_EXCEEDED' ? '打包失败：本地空间不够了' : '导出没成功，稍后再试一次');
+        if (window.console) console.warn('export failed', e);
+      })
+      .then(function () {
+        backupBusy = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '导出备份';
+        }
+      });
+  }
+
+  function importBackup() {
+    if (backupBusy) return;
+    var input = document.getElementById('import-file');
+    if (!input) return;
+
+    /* R-59：先把「只合并不删除」讲清楚，再让用户选文件 */
+    UI.confirm({
+      title: '导入备份',
+      msg: '会把文件里的记录合并进来：同一条会覆盖，缺的补上，不会删掉你现在有的数据。',
+      okText: '选择文件',
+      danger: false
+    }).then(function (ok) {
+      if (!ok) return;
+      input.value = '';
+      input.click();
+    });
+  }
+
+  function checkBundle(bundle) {
+    function bad() { throw { code: 'SCHEMA_INVALID' }; }
+    if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle)) bad();
+    if (bundle.version && Number(bundle.version) > Store.SCHEMA_VERSION) {
+      throw { code: 'VERSION_TOO_NEW' };
+    }
+    var data = bundle.data;
+    if (!data || typeof data !== 'object') bad();
+    ['finance', 'todos', 'ideas'].forEach(function (k) {
+      if (!Array.isArray(data[k])) bad();
+    });
+  }
+
+  function importFailedMsg(code) {
+    if (code === 'PARSE_ERROR') return '这个文件读不出来，可能不是备份文件';
+    if (code === 'VERSION_TOO_NEW') return '备份来自更新的版本，先升级程序再导入';
+    if (code === 'SCHEMA_INVALID') return '格式对不上，这不是工作台的备份文件';
+    if (code === 'QUOTA_EXCEEDED') return '本地空间不够，导入没有完成';
+    return '导入失败，原来的数据没有变动';
+  }
+
+  function onImportFile(e) {
+    var input = e.target;
+    var file = input && input.files && input.files[0];
+    if (!file || backupBusy) return;
+
+    backupBusy = true;
+    var btn = backupBtn('import');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '导入中…';
+    }
+
+    Promise.resolve()
+      .then(function () { return file.text(); })
+      .then(function (txt) {
+        var bundle;
+        try {
+          bundle = JSON.parse(txt);
+        } catch (err) {
+          throw { code: 'PARSE_ERROR' };
+        }
+        checkBundle(bundle);
+        return Store.importAll(bundle);
+      })
+      .then(function (res) {
+        return Store.setMeta('lastImportAt', Date.now())
+          .then(function () {
+            return Promise.all([reloadTodos(), reloadFinance(), reloadIdeas()]);
+          })
+          .then(function () {
+            renderTodo();
+            renderFinance();
+            renderIdeas();
+            refreshOverview();
+            renderBackupHint();
+            UI.toast('导入完成：新增 ' + res.added + ' 条，更新 ' + res.updated + ' 条，跳过 ' + res.skipped + ' 条');
+          });
+      })
+      .catch(function (err) {
+        UI.toast(importFailedMsg(err && err.code));
+        if (window.console) console.warn('import failed', err);
+      })
+      .then(function () {
+        backupBusy = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '导入备份';
+        }
+        if (input) input.value = '';
+      });
+  }
+
   /* ---------- 事件 ---------- */
   function onClick(e) {
     var tabBtn = e.target.closest('#tabs button');
@@ -1167,10 +1335,8 @@ var App = (function () {
     if (act === 'month') { shiftMonth(Number(el.dataset.d)); return; }
     if (act === 'month-now') { setMonth(Util.fmtMonth(new Date())); return; }
 
-    if (act === 'export' || act === 'import') {
-      UI.toast('备份功能会在最后一步接入');
-      return;
-    }
+    if (act === 'export') { exportBackup(); return; }
+    if (act === 'import') { importBackup(); return; }
     if (act === 'selftest') { runSelfTest(); return; }
     if (act === 'devcheck-close') {
       var box = document.querySelector('.devcheck');
@@ -1331,6 +1497,9 @@ var App = (function () {
     bindFinForm();
     bindIdeaForm();
 
+    var importInput = document.getElementById('import-file');
+    if (importInput) importInput.addEventListener('change', onImportFile);
+
     /* 收支表单初值：日期默认今天（R-12），分类按当前类型填充 */
     syncFinDate();
     fillCategories();
@@ -1349,6 +1518,7 @@ var App = (function () {
         renderTodo();
         renderFinance();
         renderIdeas();
+        renderBackupHint();
       })
       .catch(function (e) {
         state.dbError = e.code || 'UNKNOWN';

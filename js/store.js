@@ -207,6 +207,292 @@ var Store = (function () {
     return put('meta', { key: key, value: value });
   }
 
+  /* ========== 导出 / 导入（设计 §5.6、§6.6） ========== */
+  var BUNDLE_APP = 'workbench';
+  var DATA_STORES = ['finance', 'todos', 'ideas'];
+
+  /* Blob → dataURL（导出用） */
+  function blobToDataUrl(blob) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result)); };
+      reader.onerror = function () { reject(mapError(reader.error)); };
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  /* dataURL → Blob（导入用）；手写解码，不依赖 fetch(data:) */
+  function dataUrlToBlob(dataUrl) {
+    var m = /^data:([^;,]+)?(;base64)?,([\s\S]*)$/.exec(String(dataUrl || ''));
+    if (!m) return null;
+    try {
+      var bin = m[2] ? atob(m[3]) : decodeURIComponent(m[3]);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Blob([bytes], { type: m[1] || 'application/octet-stream' });
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /* ---------- 记录规范化：补默认值、丢未知字段，判不合法返回 null ---------- */
+  function num(v, dflt) {
+    var n = Number(v);
+    return isFinite(n) ? n : dflt;
+  }
+  function str(v, max) {
+    var s = (v == null ? '' : String(v)).trim();
+    return (max && s.length > max) ? s.slice(0, max) : s;
+  }
+  function isDateStr(s) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    var p = s.split('-');
+    var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+    return !isNaN(d.getTime())
+      && d.getFullYear() === Number(p[0])
+      && d.getMonth() + 1 === Number(p[1])
+      && d.getDate() === Number(p[2]);
+  }
+  function stamp(v, dflt) {
+    var n = num(v, 0);
+    return n > 0 ? n : dflt;
+  }
+
+  function normFinance(v, now) {
+    if (!v || typeof v !== 'object') return null;
+    var id = str(v.id, 80);
+    if (!id) return null;
+    var type = (v.type === 'income') ? 'income' : (v.type === 'expense' ? 'expense' : '');
+    if (!type) return null;
+    var amount = Math.round(num(v.amount, 0) * 100) / 100;
+    if (!(amount > 0)) return null;
+    var date = str(v.date, 10);
+    if (!isDateStr(date)) return null;
+    var created = stamp(v.createdAt, now);
+    return {
+      id: id,
+      type: type,
+      amount: amount,
+      category: str(v.category, 20) || '其他',
+      date: date,
+      note: str(v.note, 200),
+      createdAt: created,
+      updatedAt: stamp(v.updatedAt, created)
+    };
+  }
+
+  function normTodo(v, now) {
+    if (!v || typeof v !== 'object') return null;
+    var id = str(v.id, 80);
+    if (!id) return null;
+    var text = str(v.text, 200);
+    if (!text) return null;
+
+    var due = str(v.due, 10);
+    if (due && !isDateStr(due)) due = '';
+
+    var prio = Math.round(num(v.priority, 2));
+    if ([1, 2, 3].indexOf(prio) < 0) prio = 2;
+
+    var created = stamp(v.createdAt, now);
+    var done = (v.done === 1 || v.done === true || v.done === '1') ? 1 : 0;
+
+    return {
+      id: id,
+      text: text,
+      due: due,
+      priority: prio,
+      done: done,
+      doneAt: done ? stamp(v.doneAt, created) : null,
+      createdAt: created,
+      updatedAt: stamp(v.updatedAt, created)
+    };
+  }
+
+  /* 图片由调用方在事务外解码后塞进 rec.image，这里只管其它字段 */
+  function normIdea(v, now) {
+    if (!v || typeof v !== 'object') return null;
+    var id = str(v.id, 80);
+    if (!id) return null;
+    var text = str(v.text, 2000);
+    if (!text) return null;
+
+    var url = str(v.url, 500);
+    if (url && !/^https?:\/\/\S+$/i.test(url)) url = '';
+
+    var tags = Array.isArray(v.tags) ? v.tags : [];
+    var seen = {};
+    var list = [];
+    tags.forEach(function (t) {
+      var s = str(t, 12);
+      if (!s || seen[s] || list.length >= 5) return;
+      seen[s] = 1;
+      list.push(s);
+    });
+
+    var created = stamp(v.createdAt, now);
+    return {
+      id: id,
+      text: text,
+      url: url,
+      tags: list,
+      image: null,
+      imageW: Math.max(0, Math.round(num(v.imageW, 0))),
+      imageH: Math.max(0, Math.round(num(v.imageH, 0))),
+      createdAt: created,
+      updatedAt: stamp(v.updatedAt, created)
+    };
+  }
+
+  /* ---------- 导出全量（图片逐张串行转 base64） ---------- */
+  function exportAll() {
+    return open().then(function () {
+      return Promise.all([all('finance'), all('todos'), all('ideas')]);
+    }).then(function (res) {
+      var finance = res[0];
+      var todos = res[1];
+      var ideas = res[2];
+      var out = [];
+
+      return ideas.reduce(function (chain, item) {
+        return chain.then(function () {
+          var rec = {};
+          Object.keys(item).forEach(function (k) { rec[k] = item[k]; });
+          if (!rec.image || typeof rec.image !== 'object') {
+            rec.image = null;
+            out.push(rec);
+            return null;
+          }
+          return blobToDataUrl(rec.image).then(function (dataUrl) {
+            rec.image = dataUrl;
+            out.push(rec);
+          }, function () {
+            /* 单张图读废不影响整包导出，只是这条没图 */
+            rec.image = null;
+            out.push(rec);
+          });
+        });
+      }, Promise.resolve()).then(function () {
+        return {
+          app: BUNDLE_APP,
+          version: SCHEMA_VERSION,
+          exportedAt: Date.now(),
+          counts: {
+            finance: finance.length,
+            todos: todos.length,
+            ideas: ideas.length
+          },
+          data: { finance: finance, todos: todos, ideas: out }
+        };
+      });
+    });
+  }
+
+  /* ---------- 导入（合并：同 id 覆盖、缺的补上、绝不删除） ---------- */
+  function importAll(bundle) {
+    var src = (bundle && bundle.data) || {};
+    var now = Date.now();
+    var skipped = 0;
+
+    function pick(list) { return Array.isArray(list) ? list : []; }
+
+    var plan = { finance: [], todos: [], ideas: [] };
+
+    pick(src.finance).forEach(function (v) {
+      var rec = normFinance(v, now);
+      if (rec) plan.finance.push(rec); else skipped++;
+    });
+
+    pick(src.todos).forEach(function (v) {
+      var rec = normTodo(v, now);
+      if (rec) plan.todos.push(rec); else skipped++;
+    });
+
+    var picQueue = [];
+    pick(src.ideas).forEach(function (v) {
+      var rec = normIdea(v, now);
+      if (!rec) { skipped++; return; }
+      plan.ideas.push(rec);
+      if (v.image && typeof v.image === 'string') picQueue.push({ rec: rec, raw: v.image });
+    });
+
+    /* 图片必须在事务外解码：事务里一旦 await，事务会自动提交，回滚就失效了 */
+    picQueue.forEach(function (p) {
+      var blob = dataUrlToBlob(p.raw);
+      if (blob) {
+        p.rec.image = blob;
+      } else {
+        p.rec.image = null;
+        p.rec.imageW = 0;
+        p.rec.imageH = 0;
+      }
+    });
+
+    return open().then(function (d) {
+      return new Promise(function (resolve, reject) {
+        var tx;
+        try {
+          tx = d.transaction(DATA_STORES, 'readwrite');
+        } catch (e) {
+          reject(mapError(e));
+          return;
+        }
+
+        var result = { added: 0, updated: 0, skipped: skipped };
+        var keys = {};
+        var waiting = DATA_STORES.length;
+        var failed = false;
+
+        function fail(e) {
+          if (failed) return;
+          failed = true;
+          try { tx.abort(); } catch (ignore) {}
+          reject(mapError(e));
+        }
+
+        function write() {
+          try {
+            DATA_STORES.forEach(function (name) {
+              var os = tx.objectStore(name);
+              plan[name].forEach(function (rec) {
+                if (keys[name][rec.id]) {
+                  result.updated++;
+                } else {
+                  result.added++;
+                  keys[name][rec.id] = 1;
+                }
+                os.put(rec);
+              });
+            });
+          } catch (e) {
+            fail(e);
+          }
+        }
+
+        tx.oncomplete = function () { if (!failed) resolve(result); };
+        tx.onerror = function () { if (!failed) { failed = true; reject(mapError(tx.error)); } };
+        tx.onabort = function () { if (!failed) { failed = true; reject(mapError(tx.error)); } };
+
+        DATA_STORES.forEach(function (name) {
+          var req;
+          try {
+            req = tx.objectStore(name).getAllKeys();
+          } catch (e) {
+            fail(e);
+            return;
+          }
+          req.onsuccess = function () {
+            keys[name] = {};
+            (req.result || []).forEach(function (k) { keys[name][k] = 1; });
+            waiting--;
+            if (waiting === 0) write();
+          };
+          req.onerror = function () { fail(req.error); };
+        });
+      });
+    });
+  }
+
   /* ---------- 自检（?debug=1 时由界面调用） ---------- */
   function selfTest() {
     var report = { ok: true, steps: [], usage: '', counter: 0 };
@@ -329,6 +615,8 @@ var Store = (function () {
     clear: clear,
     getMeta: getMeta,
     setMeta: setMeta,
+    exportAll: exportAll,
+    importAll: importAll,
     selfTest: selfTest,
     SCHEMA_VERSION: SCHEMA_VERSION
   };
