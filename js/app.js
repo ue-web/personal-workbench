@@ -29,6 +29,7 @@ var App = (function () {
     editPrio: null,
     month: Util.fmtMonth(new Date()),   /* 收支当前显示月份 YYYY-MM */
     finance: [],                        /* 当前月流水 */
+    financeAll: [],                     /* 全部流水，6 个月柱状图要用 */
     finType: 'expense',
     finEditId: null,                    /* 正在就地编辑的流水 id */
     finEditType: 'expense'              /* 编辑态里选中的收支类型 */
@@ -306,6 +307,7 @@ var App = (function () {
   /* R-11：记录归属哪个月由 date 前 7 位决定，与创建时间无关 */
   function reloadFinance() {
     return Store.all('finance').then(function (rows) {
+      state.financeAll = rows;
       state.finance = rows.filter(function (r) {
         return String(r.date || '').slice(0, 7) === state.month;
       });
@@ -321,6 +323,10 @@ var App = (function () {
 
     var list = document.getElementById('fin-list');
     if (list) list.innerHTML = Views.finList(state.finance, state);
+
+    /* R-21：切月、增删改后四处同步，图表每次都整块重绘 */
+    var charts = document.getElementById('fin-charts');
+    if (charts) charts.innerHTML = Views.finCharts(state);
   }
 
   /* 切换月份时把日期框对齐到该月，避免「看着 9 月记一笔，结果跑到 11 月」 */

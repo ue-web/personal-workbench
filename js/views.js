@@ -5,6 +5,7 @@
    第 4 步：待办统计条、就地编辑、清空已完成入口
    第 5 步：收支月份标题、月度汇总、按日期分组的流水
    第 6 步：收支流水行内的编辑 / 删除入口与编辑态表单
+   第 7 步：支出 / 收入双饼图与最近 6 个月柱状图
    ========================================================= */
 
 var Views = (function () {
@@ -329,6 +330,97 @@ var Views = (function () {
     }).join('');
   }
 
+  /* ---------- 图表数据 ---------- */
+
+  /* 按分类汇总当月流水（R-10：先转分再累加）
+     R-18：超过 8 类时第 8 个起并入「其他」，颜色池只有 8 个 */
+  function catStats(rows, type) {
+    var map = {};
+    var order = [];
+
+    (rows || []).forEach(function (r) {
+      if (r.type !== type) return;
+      var c = r.category || '其他';
+      if (!map[c]) { map[c] = { label: c, value: 0, count: 0 }; order.push(c); }
+      map[c].value += Util.toCents(r.amount);
+      map[c].count++;
+    });
+
+    var items = order.map(function (c) { return map[c]; })
+      .sort(function (a, b) { return b.value - a.value; });
+
+    if (items.length > 8) {
+      var top = items.slice(0, 7);
+      var other = null;
+      top.forEach(function (it) { if (it.label === '其他') other = it; });
+      if (!other) { other = { label: '其他', value: 0, count: 0 }; top.push(other); }
+      items.slice(7).forEach(function (it) {
+        other.value += it.value;
+        other.count += it.count;
+      });
+      items = top;
+    }
+
+    return items;
+  }
+
+  /* R-20：以当前选中月结尾往前 5 个月，共 6 组；某月无数据给 0 */
+  function sixMonths(rows, month) {
+    var map = {};
+    (rows || []).forEach(function (r) {
+      var key = String(r.date || '').slice(0, 7);
+      if (!map[key]) map[key] = { income: 0, expense: 0 };
+      if (r.type === 'income') map[key].income += Util.toCents(r.amount);
+      else map[key].expense += Util.toCents(r.amount);
+    });
+
+    var series = [];
+    for (var i = 5; i >= 0; i--) {
+      var key = Util.addMonths(month, -i);
+      var m = map[key] || { income: 0, expense: 0 };
+      var y = key.slice(0, 4);
+      var mo = Number(key.slice(5, 7));
+      series.push({
+        label: mo + '月',
+        title: y + '年' + mo + '月',
+        income: m.income,
+        expense: m.expense
+      });
+    }
+    return series;
+  }
+
+  function finCharts(state) {
+    var exp = catStats(state.finance, 'expense');
+    var inc = catStats(state.finance, 'income');
+
+    exp.forEach(function (it, i) { it.color = Charts.PIE_COLORS[i % 8]; });
+    /* 收入侧错开 3 位取色，两块饼并排时不至于撞成一样的配色 */
+    inc.forEach(function (it, i) { it.color = Charts.PIE_COLORS[(i + 3) % 8]; });
+
+    return '<div class="grid-2">'
+      + '<div class="card">'
+      + '<div class="card-head"><span class="card-title">支出构成</span>'
+      + '<span class="card-sub">' + Util.esc(monthLabel(state.month)) + '</span></div>'
+      + Charts.pie(exp, { empty: '这个月还没有支出记录' })
+      + '</div>'
+      + '<div class="card">'
+      + '<div class="card-head"><span class="card-title">收入构成</span>'
+      + '<span class="card-sub">' + Util.esc(monthLabel(state.month)) + '</span></div>'
+      + Charts.pie(inc, { empty: '这个月还没有收入记录' })
+      + '</div>'
+      + '</div>'
+      + '<div class="card" style="margin-top:14px">'
+      + '<div class="card-head"><span class="card-title">最近 6 个月</span>'
+      + '<span class="card-sub">'
+      + '<span class="lg-key in"></span>收入'
+      + '<span class="lg-key ex"></span>支出'
+      + '<span class="bl-extra">单位：元</span>'
+      + '</span></div>'
+      + Charts.bars(sixMonths(state.financeAll, state.month), { active: 5 })
+      + '</div>';
+  }
+
   /* ---------- 侧栏计数 ---------- */
   function navCounts(state) {
     var today = Util.todayStr();
@@ -349,6 +441,7 @@ var Views = (function () {
     monthLabel: monthLabel,
     finStats: finStats,
     finList: finList,
+    finCharts: finCharts,
     navCounts: navCounts
   };
 })();

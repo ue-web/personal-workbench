@@ -364,6 +364,60 @@ nav.nav button.on svg{opacity:1;}
 .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
 .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;}
 
+/* ---------- 图表（手写 SVG，第 7 步） ---------- */
+.card{
+  background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--radius);padding:15px 18px 14px;box-shadow:var(--shadow-sm);
+  display:flex;flex-direction:column;min-width:0;
+}
+.card-head{display:flex;align-items:baseline;gap:8px;margin-bottom:12px;}
+.card-title{font-family:var(--serif);font-size:14.5px;color:var(--text);letter-spacing:.4px;}
+.card-sub{
+  margin-left:auto;display:flex;align-items:center;gap:12px;
+  font-size:11.5px;color:var(--faint);letter-spacing:.4px;
+}
+.lg-key{width:8px;height:8px;border-radius:2px;display:inline-block;margin-right:-7px;}
+.lg-key.in{background:var(--income);}
+.lg-key.ex{background:var(--expense);}
+.bl-extra{color:var(--faint);}
+
+.pie-wrap{display:flex;align-items:center;gap:16px;flex:1;}
+.pie-fig{flex:0 0 auto;}
+.pie-svg{display:block;}
+.pie-slice{stroke:var(--surface);stroke-width:1.5;}
+.pie-hole{fill:var(--surface);}
+.pie-total{font-family:var(--serif);font-size:13px;fill:var(--text);}
+.pie-total.sm{font-size:10.5px;}
+.pie-total-lb{font-size:9.5px;fill:var(--faint);letter-spacing:1.2px;}
+
+.legend{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;}
+.lg-row{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-2);}
+.lg-dot{width:8px;height:8px;border-radius:2px;flex:0 0 auto;}
+.lg-lb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.lg-lb em{font-style:normal;color:var(--faint);font-size:11px;margin-left:4px;}
+.lg-val{flex:0 0 auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;}
+.lg-pct{
+  flex:0 0 auto;width:32px;text-align:right;font-size:11.5px;
+  color:var(--faint);font-variant-numeric:tabular-nums;
+}
+
+.bar-svg{display:block;}
+.chart-grid{stroke:var(--line);stroke-width:1;}
+.chart-base{stroke:var(--line-2);stroke-width:1;}
+.bar-in{fill:var(--income);opacity:.88;}
+.bar-ex{fill:var(--expense);opacity:.88;}
+.bar-zero{fill:var(--line-2);}
+.chart-lb{font-size:11px;fill:var(--faint);font-family:var(--sans);}
+.chart-lb.on{fill:var(--text);font-weight:600;}
+.chart-zero{font-size:9.5px;fill:var(--faint);font-family:var(--sans);}
+
+.chart-empty{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  min-height:132px;color:var(--faint);font-size:12.5px;
+  background:var(--surface-2);border:1px dashed var(--line);border-radius:var(--radius-sm);
+}
+.chart-empty .ce-ico{font-size:16px;line-height:1;opacity:.8;}
+
 /* ---------- 占位块（第 1 步专用，后续逐步替换为真实内容） ---------- */
 .ph{
   border:1px dashed var(--line-2);border-radius:var(--radius);
@@ -427,6 +481,13 @@ nav.nav button.on svg{opacity:1;}
 [hidden]{display:none !important;}
 
 /* ---------- 窄屏：侧栏改为顶部横向，恢复整页滚动 ---------- */
+@media (max-width:1080px){
+  /* 卡片变窄后饼图与图例并排会挤成一团，改成上下排 */
+  .pie-wrap{flex-direction:column;align-items:stretch;gap:12px;justify-content:center;}
+  .pie-fig{align-self:center;}
+  .legend{width:100%;}
+}
+
 @media (max-width:860px){
   html,body{height:auto;overflow:auto;}
   .app{display:block;height:auto;}
