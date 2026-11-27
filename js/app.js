@@ -68,6 +68,7 @@ var App = (function () {
     var main = document.getElementById('main');
     if (main) main.scrollTop = 0;
 
+    if (name === 'overview') renderOverview();
     if (name === 'todo') renderTodo();
     if (name === 'finance') renderFinance();
     if (name === 'ideas') renderIdeas();
@@ -117,6 +118,7 @@ var App = (function () {
     if (stats) stats.innerHTML = Views.todoStats(state);
 
     Views.navCounts(state);
+    refreshOverview();
   }
 
   function showFormErr(msg) {
@@ -336,6 +338,8 @@ var App = (function () {
     /* R-21：切月、增删改后四处同步，图表每次都整块重绘 */
     var charts = document.getElementById('fin-charts');
     if (charts) charts.innerHTML = Views.finCharts(state);
+
+    refreshOverview();
   }
 
   /* 切换月份时把日期框对齐到该月，避免「看着 9 月记一笔，结果跑到 11 月」 */
@@ -806,6 +810,7 @@ var App = (function () {
     if (search) search.disabled = !!state.ideaEditId;
 
     Views.navCounts(state);
+    refreshOverview();
   }
 
   /* 刚存 / 刚改的这条被当前筛选挡住时自动放开筛选，避免「存完看不见」 */
@@ -1020,6 +1025,52 @@ var App = (function () {
     renderIdeas();
   }
 
+  /* ---------- 概览（第 10 步） ---------- */
+  var ovImgUrls = [];
+
+  function releaseOvImgs() {
+    for (var i = 0; i < ovImgUrls.length; i++) {
+      try { URL.revokeObjectURL(ovImgUrls[i]); } catch (ignore) {}
+    }
+    ovImgUrls = [];
+  }
+
+  /* 缩略图和灵感卡片同一个道理：图是 Blob，重绘前先把上一批 URL 收回来 */
+  function mountOvImages() {
+    releaseOvImgs();
+
+    var nodes = document.querySelectorAll('#ov-root .ov-thumb[data-img-id]');
+    for (var i = 0; i < nodes.length; i++) {
+      var it = findIdea(nodes[i].getAttribute('data-img-id'));
+      if (!it || !it.image) continue;
+
+      var url;
+      try { url = URL.createObjectURL(it.image); } catch (e) { continue; }
+      ovImgUrls.push(url);
+
+      var img = document.createElement('img');
+      img.src = url;
+      img.alt = '';
+      img.loading = 'lazy';
+      nodes[i].appendChild(img);
+    }
+  }
+
+  /* 概览的数据全部来自 state 里已加载的全量数据，
+     所以只要任一模块重载完，重画一次就能保持一致（验收要求：数字与各模块一致） */
+  function renderOverview() {
+    var root = document.getElementById('ov-root');
+    if (!root) return;
+    root.innerHTML = Views.overview(state);
+    mountOvImages();
+    Views.navCounts(state);
+  }
+
+  /* 数据变了但当前不在概览页时不必重画，切回来时 showTab 会渲染一次 */
+  function refreshOverview() {
+    if (state.tab === 'overview') renderOverview();
+  }
+
   /* ---------- 存储自检面板（仅 ?debug=1 时出现） ---------- */
   var debugOn = /[?&]debug=1\b/.test(location.search);
 
@@ -1088,6 +1139,7 @@ var App = (function () {
     if (!el) return;
 
     var act = el.dataset.act;
+    if (act === 'go') { showTab(el.dataset.to); return; }
     if (act === 'toggle-todo') { toggleTodo(el.dataset.id); return; }
     if (act === 'edit-todo') { editTodo(el.dataset.id); return; }
     if (act === 'save-todo') { saveTodo(el.dataset.id); return; }

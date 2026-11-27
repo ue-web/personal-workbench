@@ -166,5 +166,74 @@ var Charts = (function () {
       + ' width="100%" height="' + BH + '" preserveAspectRatio="xMidYMid meet" role="img">' + out + '</svg>';
   }
 
-  return { PIE_COLORS: PIE_COLORS, pie: pie, bars: bars };
+  /* ---------- 横向占比条（概览「本月支出构成」） ---------- */
+  /* items: [{label, value(分), color}]；合计为 0 时返回空态 */
+  function hbars(items, opts) {
+    var o = opts || {};
+    var list = (items || []).filter(function (it) { return it.value > 0; });
+    var total = list.reduce(function (s, it) { return s + it.value; }, 0);
+
+    if (!total) {
+      return '<div class="chart-empty">'
+        + '<span class="ce-ico">▤</span>'
+        + '<span>' + Util.esc(o.empty || '这个月还没有支出记录') + '</span>'
+        + '</div>';
+    }
+
+    return '<div class="hbar-list">' + list.map(function (it) {
+      var pct = it.value / total * 100;
+      /* 再小的占比也留一丝可见宽度，否则看起来像没画 */
+      var w = Math.max(pct, 1.6);
+      return '<div class="hbar-row">'
+        + '<span class="hbar-lb">' + Util.esc(it.label) + '</span>'
+        + '<span class="hbar-track">'
+        + '<span class="hbar-fill" style="width:' + w.toFixed(1) + '%;background:' + it.color + '"></span>'
+        + '</span>'
+        + '<span class="hbar-val">' + money(it.value) + '</span>'
+        + '<span class="hbar-pct">' + Math.round(pct) + '%</span>'
+        + '</div>';
+    }).join('') + '</div>';
+  }
+
+  /* ---------- 7 根迷你柱（概览「最近 7 天支出」） ---------- */
+  /* days: [{date, label, value(分), today}]；全为 0 时返回空态 */
+  function weekBars(days, opts) {
+    var o = opts || {};
+    var list = days || [];
+    var max = 0;
+    list.forEach(function (d) { if (d.value > max) max = d.value; });
+
+    if (!max) {
+      return '<div class="chart-empty">'
+        + '<span class="ce-ico">▤</span>'
+        + '<span>' + Util.esc(o.empty || '这 7 天没有支出') + '</span>'
+        + '</div>';
+    }
+
+    return '<div class="week-bars">' + list.map(function (d) {
+      var h = d.value > 0 ? Math.max(d.value / max * 100, 4) : 0;
+      var amt = d.value > 0 ? money(d.value) : '';
+      return '<div class="wb-col" title="' + Util.esc(d.label + ' ' + (amt || '¥0.00')) + '">'
+        + '<span class="wb-val' + (d.value > 0 ? '' : ' off') + '">'
+        + (d.value > 0 ? compact(d.value) : '') + '</span>'
+        + '<span class="wb-track">'
+        + (h
+          ? '<span class="wb-bar' + (d.today ? ' today' : '') + '" style="height:' + h.toFixed(1) + '%"></span>'
+          : '')
+        + '</span>'
+        + '<span class="wb-lb' + (d.today ? ' today' : '') + '">' + Util.esc(d.label) + '</span>'
+        + '</div>';
+    }).join('') + '</div>';
+  }
+
+  /* 迷你柱顶上的数字：取整到元，过万用「万」，免得 7 根柱挤在一起看不清 */
+  function compact(cents) {
+    var yuan = Math.round(Number(cents) / 100);
+    if (yuan >= 10000) {
+      return (yuan / 10000).toFixed(1).replace(/\.0$/, '') + '万';
+    }
+    return yuan.toLocaleString('zh-CN');
+  }
+
+  return { PIE_COLORS: PIE_COLORS, pie: pie, bars: bars, hbars: hbars, weekBars: weekBars };
 })();

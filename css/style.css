@@ -1,7 +1,8 @@
 /* =========================================================
    个人工作台 · 基础样式
    风格：商务 + 休闲（暖白纸感 / 墨色文字 / 深青绿 + 陶土色）
-   第 1 步：框架、侧栏导航、占位块
+   第 1 步：框架、侧栏导航
+   第 10 步：概览页指标条、三张卡片与两块小图
    ========================================================= */
 
 :root{
@@ -521,17 +522,122 @@ nav.nav button.on svg{opacity:1;}
 .empty-btn{display:inline-block;margin-top:11px;}
 .input:disabled{background:var(--surface-2);color:var(--faint);cursor:not-allowed;}
 
-/* ---------- 占位块（第 1 步专用，后续逐步替换为真实内容） ---------- */
-.ph{
-  border:1px dashed var(--line-2);border-radius:var(--radius);
-  background:var(--surface-2);color:var(--faint);
-  display:flex;align-items:center;justify-content:center;
-  font-size:12.5px;letter-spacing:.6px;text-align:center;padding:12px;
+/* ---------- 概览（第 10 步） ---------- */
+.metric-strip{
+  display:grid;grid-template-columns:repeat(6,1fr);
+  background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--radius);box-shadow:var(--shadow-sm);
+  margin-bottom:14px;overflow:hidden;
 }
-.ph-strip{height:86px;}
-.ph-card{height:196px;}
-.ph-mid{height:210px;}
-.ph-tall{height:320px;}
+.metric-item{
+  display:flex;flex-direction:column;gap:2px;
+  padding:12px 14px;border:0;border-right:1px solid var(--line);
+  background:transparent;text-align:left;transition:.16s;
+}
+.metric-item:last-child{border-right:0;}
+.metric-item:hover{background:var(--bg-soft);}
+.mi-lb{font-size:11.5px;color:var(--faint);letter-spacing:.6px;}
+.mi-val{
+  font-family:var(--serif);font-size:18px;font-weight:600;color:var(--text);
+  font-variant-numeric:tabular-nums;letter-spacing:.3px;white-space:nowrap;
+}
+.mi-val em{
+  font-family:var(--sans);font-style:normal;font-size:11px;
+  color:var(--faint);margin-left:2px;font-weight:400;
+}
+.mi-val.ex{color:var(--expense);}
+.mi-val.in{color:var(--income);}
+.mi-val.ok{color:var(--income);}
+.mi-val.ac{color:var(--accent);}
+.mi-val.dim{color:var(--faint);}
+
+.ov-cards{margin-bottom:14px;}
+.ov-card{cursor:pointer;transition:.18s;}
+.ov-card:hover{box-shadow:var(--shadow);border-color:var(--line-2);transform:translateY(-2px);}
+.ov-head{display:flex;align-items:center;gap:7px;margin-bottom:9px;}
+.ov-dot{width:6px;height:6px;border-radius:50%;flex:0 0 auto;}
+.ov-title{font-size:12px;color:var(--muted);letter-spacing:.8px;}
+.ov-more{margin-left:auto;font-size:11.5px;color:var(--faint);}
+.ov-card:hover .ov-more{color:var(--accent);}
+.ov-big{
+  font-family:var(--serif);font-size:28px;font-weight:600;
+  line-height:1.15;letter-spacing:.5px;font-variant-numeric:tabular-nums;
+}
+.ov-big small{
+  font-family:var(--sans);font-size:12px;font-weight:400;
+  color:var(--muted);margin-left:6px;letter-spacing:.3px;
+}
+.ov-list{
+  margin-top:11px;padding-top:10px;border-top:1px dashed var(--line);
+  display:flex;flex-direction:column;gap:7px;min-width:0;
+}
+.ov-item{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-2);line-height:1.5;min-width:0;}
+.ov-pri{width:6px;height:6px;border-radius:50%;flex:0 0 auto;}
+.ov-pri.p3{background:var(--expense);}
+.ov-pri.p2{background:var(--warn);}
+.ov-pri.p1{background:var(--faint);}
+.ov-dot-sm{width:5px;height:5px;border-radius:50%;background:var(--faint);flex:0 0 auto;}
+.ov-txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.ov-tag{
+  flex:0 0 auto;font-size:10.5px;padding:0 5px;line-height:1.6;
+  border-radius:4px;background:var(--surface-2);color:var(--faint);
+  border:1px solid var(--line);
+}
+.ov-tag.late{background:var(--expense-soft);border-color:#ecd3ca;color:var(--expense);}
+.ov-k{
+  flex:0 0 auto;font-size:10.5px;padding:0 5px;line-height:1.6;
+  border-radius:4px;background:var(--surface-2);color:var(--faint);
+  border:1px solid var(--line);
+}
+.ov-note{font-size:12.5px;color:var(--muted);line-height:1.65;}
+.ov-money{display:flex;flex-direction:column;gap:3px;margin-top:2px;}
+.om{display:flex;align-items:baseline;justify-content:space-between;gap:10px;}
+.om-lb{font-size:11.5px;color:var(--faint);letter-spacing:.5px;flex:0 0 auto;}
+.om-val{font-family:var(--serif);font-size:15.5px;font-weight:600;font-variant-numeric:tabular-nums;}
+.om-val.inc{color:var(--income);}
+.om-val.exp{color:var(--expense);}
+.ov-thumbs{display:flex;gap:7px;margin-top:11px;}
+.ov-thumb{
+  width:46px;height:38px;border-radius:7px;overflow:hidden;
+  background:var(--surface-2);border:1px solid var(--line);flex:0 0 auto;
+}
+.ov-thumb img{display:block;width:100%;height:100%;object-fit:cover;}
+
+/* 横向占比条 */
+.hbar-list{display:flex;flex-direction:column;gap:9px;}
+.hbar-row{display:grid;grid-template-columns:46px 1fr auto 34px;align-items:center;gap:10px;}
+.hbar-lb{font-size:12.5px;color:var(--text-2);}
+.hbar-track{
+  height:8px;background:var(--surface-2);border-radius:4px;
+  overflow:hidden;border:1px solid #f0ebe3;
+}
+.hbar-fill{display:block;height:100%;border-radius:4px;}
+.hbar-val{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right;}
+.hbar-pct{font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums;text-align:right;}
+
+/* 最近 7 天迷你柱 */
+.week-bars{display:flex;align-items:flex-end;gap:9px;height:124px;}
+.wb-col{
+  flex:1;min-width:0;height:100%;
+  display:flex;flex-direction:column;align-items:center;gap:5px;
+}
+.wb-val{
+  height:14px;line-height:14px;font-size:10.5px;color:var(--faint);
+  font-variant-numeric:tabular-nums;
+}
+.wb-track{
+  flex:1;width:100%;max-width:30px;background:var(--surface-2);
+  border:1px solid #f0ebe3;border-radius:6px;
+  position:relative;overflow:hidden;min-height:0;
+}
+.wb-bar{
+  position:absolute;left:0;right:0;bottom:0;
+  border-radius:6px 6px 4px 4px;
+  background:linear-gradient(180deg,#c0714f,#d99b7c);
+}
+.wb-bar.today{background:linear-gradient(180deg,var(--accent),var(--accent-2));}
+.wb-lb{font-size:11px;color:var(--faint);}
+.wb-lb.today{color:var(--accent);font-weight:600;}
 
 /* ---------- 存储自检面板（?debug=1，仅开发调试用） ---------- */
 .devcheck{
@@ -589,6 +695,17 @@ nav.nav button.on svg{opacity:1;}
   .pie-wrap{flex-direction:column;align-items:stretch;gap:12px;justify-content:center;}
   .pie-fig{align-self:center;}
   .legend{width:100%;}
+
+  /* 六项指标两行排，去掉多余的右边线与补上分隔线 */
+  .metric-strip{grid-template-columns:repeat(3,1fr);}
+  .metric-item:nth-child(3n){border-right:0;}
+  .metric-item:nth-child(-n+3){border-bottom:1px solid var(--line);}
+}
+
+@media (max-width:1040px){
+  /* 三张卡片挤到 230px 以下就开始大量截断，改成两张一行、灵感通栏 */
+  .ov-cards{grid-template-columns:1fr 1fr;}
+  .ov-cards > .ov-card:last-child{grid-column:1 / -1;}
 }
 
 @media (max-width:860px){
@@ -622,4 +739,8 @@ nav.nav button.on svg{opacity:1;}
   .idea-grid{grid-template-columns:1fr;}
   .if-url,.if-tags{flex:1 1 100%;}
   .if-submit{flex:1 1 auto;}
+  .metric-item{padding:10px 12px;}
+  .mi-val{font-size:17px;}
+  .week-bars{height:108px;gap:6px;}
+  .hbar-row{grid-template-columns:42px 1fr auto 32px;gap:8px;}
 }

@@ -7,6 +7,8 @@
    第 6 步：收支流水行内的编辑 / 删除入口与编辑态表单
    第 7 步：支出 / 收入双饼图与最近 6 个月柱状图
    第 8 步：灵感的卡片列表、搜索 / 标签筛选与就地编辑
+   第 9 步：灵感配图的卡片 / 预览块
+   第 10 步：概览页六项指标、三张卡片与两块小图
    ========================================================= */
 
 var Views = (function () {
@@ -422,6 +424,195 @@ var Views = (function () {
       + '</div>';
   }
 
+  /* ---------- 概览（第 10 步） ---------- */
+
+  /* R-05：今日待办 = 今天到期 + 已逾期，不是「所有未完成」 */
+  function todayTodos(todos, today) {
+    return (todos || []).filter(function (t) {
+      return !t.done && t.due && t.due <= today;
+    }).sort(cmpDue);
+  }
+
+  /* 最近 7 天支出（含今天），给迷你柱用 */
+  function last7Days(rows, today) {
+    var map = {};
+    (rows || []).forEach(function (r) {
+      if (r.type !== 'expense') return;
+      var k = String(r.date || '');
+      map[k] = (map[k] || 0) + Util.toCents(r.amount);
+    });
+
+    var names = '日一二三四五六';
+    var days = [];
+    for (var i = 6; i >= 0; i--) {
+      var k = Util.addDays(today, -i);
+      days.push({
+        date: k,
+        label: i === 0 ? '今天' : names.charAt(Util.parseDate(k).getDay()),
+        value: map[k] || 0,
+        today: i === 0
+      });
+    }
+    return days;
+  }
+
+  function cut(s, n) {
+    var t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+    return t.length > n ? t.slice(0, n) + '…' : t;
+  }
+
+  function metricItem(lb, val, unit, to, tone) {
+    return '<button type="button" class="metric-item" data-act="go" data-to="' + to + '">'
+      + '<span class="mi-lb">' + lb + '</span>'
+      + '<span class="mi-val' + (tone ? ' ' + tone : '') + '">' + val
+      + (unit ? '<em>' + unit + '</em>' : '') + '</span>'
+      + '</button>';
+  }
+
+  function ovHead(color, title, more) {
+    return '<div class="ov-head">'
+      + '<span class="ov-dot" style="background:' + color + '"></span>'
+      + '<span class="ov-title">' + title + '</span>'
+      + '<span class="ov-more">' + more + ' ›</span>'
+      + '</div>';
+  }
+
+  function overview(state) {
+    var today = Util.todayStr();
+    var cur = Util.fmtMonth(new Date());
+    var todos = state.todos || [];
+    var rows = state.financeAll || [];
+    var ideas = state.ideas || [];
+
+    var open = todos.filter(function (t) { return !t.done; });
+    var done = todos.filter(function (t) { return t.done; });
+    var todayList = todayTodos(todos, today);
+
+    var monthRows = rows.filter(function (r) {
+      return String(r.date || '').slice(0, 7) === cur;
+    });
+    var expCents = 0;
+    var incCents = 0;
+    monthRows.forEach(function (r) {
+      if (r.type === 'income') incCents += Util.toCents(r.amount);
+      else expCents += Util.toCents(r.amount);
+    });
+    var balance = incCents - expCents;
+
+    /* R-18 只约束饼图；概览占比条取前 6 类，够看又不至于挤 */
+    var cats = catStats(monthRows, 'expense').slice(0, 6);
+    cats.forEach(function (it, i) { it.color = Charts.PIE_COLORS[i % 8]; });
+
+    var days = last7Days(rows, today);
+    var weekTotal = days.reduce(function (s, d) { return s + d.value; }, 0);
+
+    var latest = ideas.slice().sort(function (a, b) {
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    }).slice(0, 3);
+
+    /* ---- 六项指标 ---- */
+    var strip = metricItem('待处理', open.length, '件', 'todo', open.length ? '' : 'dim')
+      + metricItem('本月支出', money(expCents), '', 'finance', expCents ? 'ex' : 'dim')
+      + metricItem('本月结余', money(balance), '', 'finance',
+        balance < 0 ? 'ex' : (balance > 0 ? 'in' : 'dim'))
+      + metricItem('本月记账', monthRows.length, '笔', 'finance', monthRows.length ? '' : 'dim')
+      + metricItem('灵感存货', ideas.length, '条', 'ideas', ideas.length ? 'ac' : 'dim')
+      + metricItem('已完成', done.length, '件', 'todo', done.length ? 'ok' : 'dim');
+
+    /* ---- 今日待办 ---- */
+    var todoList = todayList.length
+      ? todayList.slice(0, 3).map(function (t) {
+        var late = Util.dayDiff(t.due, today);
+        var tag = late > 0
+          ? '<span class="ov-tag late">逾期 ' + late + ' 天</span>'
+          : '<span class="ov-tag">今天</span>';
+        return '<div class="ov-item">'
+          + '<span class="ov-pri p' + (t.priority || 1) + '"></span>'
+          + '<span class="ov-txt">' + Util.esc(cut(t.text, 24)) + '</span>'
+          + tag
+          + '</div>';
+      }).join('')
+      : '<div class="ov-note">今天没有到期或逾期的事，喘口气。</div>';
+
+    /* ---- 本月收支 ---- */
+    var dayOfMonth = new Date().getDate();
+    var finTail = monthRows.length
+      ? '<div class="ov-item"><span class="ov-k">记账</span>'
+        + '<span class="ov-txt">共 ' + monthRows.length + ' 笔 · 日均支出 '
+        + money(Math.round(expCents / Math.max(1, dayOfMonth))) + '</span></div>'
+        + (function () {
+          var top = null;
+          monthRows.forEach(function (r) {
+            if (r.type !== 'expense') return;
+            if (!top || Util.toCents(r.amount) > Util.toCents(top.amount)) top = r;
+          });
+          return top
+            ? '<div class="ov-item"><span class="ov-k">最大一笔</span>'
+              + '<span class="ov-txt">' + money(Util.toCents(top.amount))
+              + ' · ' + Util.esc(top.category || '其他') + '</span></div>'
+            : '';
+        })()
+      : '<div class="ov-note">这个月还没记账，点进来记第一笔。</div>';
+
+    /* ---- 最近灵感 ---- */
+    var ideaList = latest.length
+      ? latest.map(function (it) {
+        return '<div class="ov-item">'
+          + '<span class="ov-dot-sm"></span>'
+          + '<span class="ov-txt">' + Util.esc(cut(it.text || '（只有一张图）', 22)) + '</span>'
+          + '</div>';
+      }).join('')
+      : '<div class="ov-note">还没有存过灵感，看到好句子就扔进来。</div>';
+
+    var thumbs = latest.filter(function (it) { return it.image; })
+      .map(function (it) {
+        return '<span class="ov-thumb" data-img-id="' + Util.esc(it.id) + '"></span>';
+      }).join('');
+
+    return '<div class="metric-strip">' + strip + '</div>'
+
+      + '<div class="grid-3 ov-cards">'
+      + '<div class="card ov-card" data-act="go" data-to="todo">'
+      + ovHead('var(--expense)', '今日待办', '去待办')
+      + '<div class="ov-big">' + todayList.length + '<small>件要处理</small></div>'
+      + '<div class="ov-list">' + todoList + '</div>'
+      + '</div>'
+
+      + '<div class="card ov-card" data-act="go" data-to="finance">'
+      + ovHead('var(--income)', '本月收支', '去收支')
+      + '<div class="ov-money">'
+      + '<div class="om"><span class="om-lb">收入</span>'
+      + '<span class="om-val inc">' + money(incCents) + '</span></div>'
+      + '<div class="om"><span class="om-lb">支出</span>'
+      + '<span class="om-val exp">' + money(expCents) + '</span></div>'
+      + '<div class="om"><span class="om-lb">结余</span>'
+      + '<span class="om-val' + (balance < 0 ? ' exp' : '') + '">' + money(balance) + '</span></div>'
+      + '</div>'
+      + '<div class="ov-list">' + finTail + '</div>'
+      + '</div>'
+
+      + '<div class="card ov-card" data-act="go" data-to="ideas">'
+      + ovHead('var(--accent)', '最近灵感', '去灵感')
+      + '<div class="ov-big">' + ideas.length + '<small>条存货</small></div>'
+      + '<div class="ov-list">' + ideaList + '</div>'
+      + (thumbs ? '<div class="ov-thumbs">' + thumbs + '</div>' : '')
+      + '</div>'
+      + '</div>'
+
+      + '<div class="grid-2 ov-charts">'
+      + '<div class="card">'
+      + '<div class="card-head"><span class="card-title">本月支出构成</span>'
+      + '<span class="card-sub">' + Util.esc(monthLabel(cur)) + ' · 合计 ' + money(expCents) + '</span></div>'
+      + Charts.hbars(cats, { empty: '这个月还没有支出记录' })
+      + '</div>'
+      + '<div class="card">'
+      + '<div class="card-head"><span class="card-title">最近 7 天支出</span>'
+      + '<span class="card-sub">合计 ' + money(weekTotal) + '</span></div>'
+      + Charts.weekBars(days, { empty: '这 7 天没有支出' })
+      + '</div>'
+      + '</div>';
+  }
+
   /* ---------- 灵感 ---------- */
 
   /* 今年只写「11月27日」，跨年补上年份，免得看不出是哪一年的想法 */
@@ -632,6 +823,7 @@ var Views = (function () {
   }
 
   return {
+    overview: overview,
     todo: todo,
     todoStats: todoStats,
     monthLabel: monthLabel,
