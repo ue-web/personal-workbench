@@ -31,6 +31,7 @@
       <button data-tab="todo">
         <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.3" y="2.3" width="11.4" height="11.4" rx="2.6"/><path d="M5.4 8.1l1.8 1.9 3.4-4"/></svg>
         <span class="nav-lb">待办</span>
+        <span class="nav-count" id="cnt-todo" hidden></span>
       </button>
       <button data-tab="ideas">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.9a4.1 4.1 0 0 1 2.6 7.2c-.4.4-.6.8-.6 1.3H6c0-.5-.2-.9-.6-1.3A4.1 4.1 0 0 1 8 1.9Z"/><path d="M6.4 12.3h3.2M7 14h2"/></svg>
@@ -82,9 +83,32 @@
       </section>
 
       <section id="panel-todo" hidden>
-        <div class="ph ph-mid">记一件事表单 · 第 3 步接入</div>
+
+        <form class="todo-form" id="todo-form" autocomplete="off">
+          <div class="tf-row">
+            <input type="text" id="todo-text" class="input tf-text" maxlength="200"
+                   placeholder="要做什么？写完按回车就记下">
+            <input type="date" id="todo-due" class="input tf-date" aria-label="截止日期">
+            <div class="seg" id="todo-prio" role="group" aria-label="优先级">
+              <button type="button" data-prio="3">高</button>
+              <button type="button" data-prio="2" class="on">中</button>
+              <button type="button" data-prio="1">低</button>
+            </div>
+            <button type="submit" class="btn btn-primary tf-submit">添加</button>
+          </div>
+          <div class="form-err" id="todo-err" hidden></div>
+        </form>
+
         <div class="ph ph-strip" style="margin-top:16px">四项统计 · 第 4 步接入</div>
-        <div class="ph ph-tall" style="margin-top:16px">待办清单 · 第 3 步接入</div>
+
+        <div class="list-bar">
+          <div class="seg" id="todo-sort" role="group" aria-label="排序方式">
+            <button type="button" data-sort="due" class="on">按日期</button>
+            <button type="button" data-sort="priority">按优先级</button>
+          </div>
+        </div>
+
+        <div id="todo-groups"></div>
       </section>
 
       <section id="panel-ideas" hidden>
@@ -99,8 +123,22 @@
 
 <div id="toast"></div>
 
+<!-- 全站唯一的确认弹层（删除、清空、导入共用） -->
+<div class="modal" id="modal" hidden>
+  <div class="modal-mask"></div>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <h3 class="modal-title" id="modal-title"></h3>
+    <p class="modal-msg" id="modal-msg"></p>
+    <div class="modal-actions">
+      <button class="btn" id="modal-cancel">取消</button>
+      <button class="btn btn-danger" id="modal-ok">确定</button>
+    </div>
+  </div>
+</div>
+
 <script src="js/util.js"></script>
 <script src="js/store.js"></script>
+<script src="js/views.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

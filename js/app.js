@@ -2,6 +2,7 @@
    个人工作台 · 入口
    第 1 步：标签路由与页面框架
    第 2 步：接上 util / store，并提供 ?debug=1 存储自检
+   第 3 步：待办闭环（新增 / 勾选 / 删除 / 分组 / 两种排序）
    ========================================================= */
 var App = (function () {
   'use strict';
@@ -15,7 +16,14 @@ var App = (function () {
     ideas:    { title: '灵感', desc: '随手存下想法、链接和截图，用标签和搜索找回来。' }
   };
 
-  var state = { tab: 'overview', dbError: '' };
+  /* State 只是渲染快照，真实来源永远是 IndexedDB（设计 §2.4） */
+  var state = {
+    tab: 'overview',
+    dbError: '',
+    todos: [],
+    todoSort: 'due',
+    prio: 2
+  };
 
   /* ---------- 路由 ---------- */
   function parseHash() {
@@ -42,7 +50,147 @@ var App = (function () {
     var main = document.getElementById('main');
     if (main) main.scrollTop = 0;
 
+    if (name === 'todo') renderTodo();
+
     if (!skipHash && parseHash() !== name) location.hash = '#/' + name;
+  }
+
+  /* ---------- 通用 ---------- */
+  function clone(o) {
+    var c = {};
+    Object.keys(o).forEach(function (k) { c[k] = o[k]; });
+    return c;
+  }
+
+  function dbToast(e) {
+    var code = (e && e.code) || 'UNKNOWN';
+    state.dbError = code;
+    if (code === 'QUOTA_EXCEEDED') {
+      UI.toast('本地空间满了，先导出备份再清理');
+    } else if (code === 'DB_UNAVAILABLE') {
+      UI.toast('本地存储用不了，数据存不下来');
+    } else {
+      UI.toast('操作没成功，稍后再试');
+    }
+  }
+
+  /* ---------- 待办 ---------- */
+  function reloadTodos() {
+    return Store.all('todos').then(function (rows) {
+      state.todos = rows;
+    });
+  }
+
+  function findTodo(id) {
+    for (var i = 0; i < state.todos.length; i++) {
+      if (state.todos[i].id === id) return state.todos[i];
+    }
+    return null;
+  }
+
+  function renderTodo() {
+    var box = document.getElementById('todo-groups');
+    if (!box) return;
+    box.innerHTML = Views.todo(state);
+    Views.navCounts(state);
+  }
+
+  function showFormErr(msg) {
+    var el = document.getElementById('todo-err');
+    if (!el) return;
+    el.textContent = msg;
+    el.hidden = false;
+  }
+
+  function hideFormErr() {
+    var el = document.getElementById('todo-err');
+    if (el) { el.textContent = ''; el.hidden = true; }
+  }
+
+  function addTodo() {
+    var input = document.getElementById('todo-text');
+    if (!input) return;
+
+    var v = Valid.text(input.value, 200, '写一句要做的事', '太长了，精简到 200 字以内');
+    if (!v.ok) { showFormErr(v.msg); input.focus(); return; }
+
+    var due = Valid.dateStr(document.getElementById('todo-due').value);
+    if (!due.ok) { showFormErr(due.msg); return; }
+
+    var btn = document.querySelector('.tf-submit');
+    if (btn) btn.disabled = true;
+
+    var rec = {
+      id: Util.uid(),
+      text: v.value,
+      due: due.value,
+      priority: state.prio,
+      done: 0,
+      doneAt: null,
+      createdAt: Date.now()
+    };
+
+    Store.put('todos', rec)
+      .then(reloadTodos)
+      .then(function () {
+        hideFormErr();
+        /* R-27：只清内容，保留日期与优先级，方便连续录入 */
+        input.value = '';
+        input.focus();
+        renderTodo();
+        UI.toast('已记下');
+      })
+      .catch(dbToast)
+      .then(function () { if (btn) btn.disabled = false; });
+  }
+
+  function toggleTodo(id) {
+    var t = findTodo(id);
+    if (!t) return;
+
+    var next = t.done ? 0 : 1;
+    var rec = clone(t);
+    rec.done = next;
+    rec.doneAt = next ? Date.now() : null;
+
+    Store.put('todos', rec)
+      .then(reloadTodos)
+      .then(function () { renderTodo(); })
+      .catch(dbToast);
+  }
+
+  function delTodo(id) {
+    var t = findTodo(id);
+    if (!t) return;
+
+    var brief = t.text.length > 20 ? t.text.slice(0, 20) + '…' : t.text;
+
+    UI.confirm({
+      title: '删除这条待办？',
+      msg: '「' + brief + '」删掉就找不回来了。',
+      okText: '删除'
+    }).then(function (ok) {
+      if (!ok) return;
+      return Store.remove('todos', id).then(reloadTodos).then(function () {
+        renderTodo();
+        UI.toast('已删除');
+      });
+    }).catch(dbToast);
+  }
+
+  function setPrio(p) {
+    state.prio = (p === 3 || p === 1) ? p : 2;
+    Array.prototype.forEach.call(document.querySelectorAll('#todo-prio button'), function (b) {
+      b.classList.toggle('on', Number(b.dataset.prio) === state.prio);
+    });
+  }
+
+  function setSort(s) {
+    state.todoSort = (s === 'priority') ? 'priority' : 'due';
+    Array.prototype.forEach.call(document.querySelectorAll('#todo-sort button'), function (b) {
+      b.classList.toggle('on', b.dataset.sort === state.todoSort);
+    });
+    renderTodo();
   }
 
   /* ---------- 存储自检面板（仅 ?debug=1 时出现） ---------- */
@@ -94,10 +242,19 @@ var App = (function () {
     var tabBtn = e.target.closest('#tabs button');
     if (tabBtn) { showTab(tabBtn.dataset.tab); return; }
 
+    var prioBtn = e.target.closest('#todo-prio button');
+    if (prioBtn) { setPrio(Number(prioBtn.dataset.prio)); return; }
+
+    var sortBtn = e.target.closest('#todo-sort button');
+    if (sortBtn) { setSort(sortBtn.dataset.sort); return; }
+
     var el = e.target.closest('[data-act]');
     if (!el) return;
 
     var act = el.dataset.act;
+    if (act === 'toggle-todo') { toggleTodo(el.dataset.id); return; }
+    if (act === 'del-todo') { delTodo(el.dataset.id); return; }
+
     if (act === 'export' || act === 'import') {
       UI.toast('备份功能会在最后一步接入');
       return;
@@ -107,6 +264,22 @@ var App = (function () {
       var box = document.querySelector('.devcheck');
       if (box) box.remove();
     }
+  }
+
+  function bindForm() {
+    var form = document.getElementById('todo-form');
+    if (!form) return;
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      addTodo();
+    });
+
+    var input = document.getElementById('todo-text');
+    if (input) input.addEventListener('input', hideFormErr);
+
+    var due = document.getElementById('todo-due');
+    if (due) due.addEventListener('input', hideFormErr);
   }
 
   /* ---------- 启动 ---------- */
@@ -128,6 +301,7 @@ var App = (function () {
 
     showTab(name, true);
     document.addEventListener('click', onClick);
+    bindForm();
 
     window.addEventListener('hashchange', function () {
       var next = parseHash() || 'overview';
@@ -135,7 +309,11 @@ var App = (function () {
     });
 
     Store.open()
-      .then(function () { state.dbError = ''; })
+      .then(reloadTodos)
+      .then(function () {
+        state.dbError = '';
+        renderTodo();
+      })
       .catch(function (e) {
         state.dbError = e.code || 'UNKNOWN';
         UI.toast('本地存储用不了，数据暂时存不下来');

@@ -174,21 +174,87 @@ var Valid = (function () {
 
 
 /* =========================================================
-   界面反馈：轻提示
+   界面反馈：轻提示 + 确认弹层
    ========================================================= */
 var UI = (function () {
   'use strict';
 
-  var timer = null;
+  var toastTimer = null;
+  var pending = null;      /* { resolve, lastFocus } */
+  var bound = false;
 
   function toast(msg) {
     var el = document.getElementById('toast');
     if (!el) return;
     el.textContent = msg;
     el.classList.add('on');
-    clearTimeout(timer);
-    timer = setTimeout(function () { el.classList.remove('on'); }, 2200);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('on'); }, 2200);
   }
 
-  return { toast: toast };
+  /* ---------- 确认弹层（设计 §5.7：不用浏览器原生 confirm） ---------- */
+  function close(result) {
+    var box = document.getElementById('modal');
+    if (!box || box.hidden) return;
+
+    box.hidden = true;
+    var p = pending;
+    pending = null;
+    if (p) {
+      if (p.lastFocus && p.lastFocus.focus) {
+        try { p.lastFocus.focus(); } catch (ignore) {}
+      }
+      p.resolve(result);
+    }
+  }
+
+  /* confirm({ title, msg, okText, danger }) → Promise<boolean> */
+  function confirm(opts) {
+    var o = (typeof opts === 'string') ? { msg: opts } : (opts || {});
+    var box = document.getElementById('modal');
+    if (!box) return Promise.resolve(false);
+
+    /* 同一时刻只允许一个，前一个按「取消」收尾 */
+    if (pending) close(false);
+
+    document.getElementById('modal-title').textContent = o.title || '确认一下';
+    document.getElementById('modal-msg').textContent = o.msg || '';
+
+    var ok = document.getElementById('modal-ok');
+    ok.textContent = o.okText || '确定';
+    ok.className = 'btn ' + (o.danger === false ? 'btn-primary' : 'btn-danger');
+
+    box.hidden = false;
+
+    return new Promise(function (resolve) {
+      pending = { resolve: resolve, lastFocus: document.activeElement };
+      ok.focus();
+    });
+  }
+
+  function bindConfirm() {
+    if (bound) return;
+    var box = document.getElementById('modal');
+    if (!box) return;
+    bound = true;
+
+    box.addEventListener('click', function (e) {
+      if (e.target.closest('#modal-ok')) { close(true); return; }
+      if (e.target.closest('#modal-cancel') || e.target.closest('.modal-mask')) close(false);
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (!pending) return;
+      if (e.key === 'Escape') { e.preventDefault(); close(false); }
+      if (e.key === 'Enter') { e.preventDefault(); close(true); }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bindConfirm);
+  } else {
+    bindConfirm();
+  }
+
+  return { toast: toast, confirm: confirm };
 })();
