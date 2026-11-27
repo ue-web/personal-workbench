@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>我的工作台 · 交互原型</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+
+  <!-- ============ 左侧固定栏 ============ -->
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>我的工作台</h1>
+      <div class="brand-sub">
+        <span class="badge-proto">交互原型</span>
+        <span class="brand-cat">收支 · 待办 · 灵感</span>
+      </div>
+    </div>
+
+    <nav class="nav" id="tabs">
+      <button data-tab="overview" class="on">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.2" y="2.2" width="4.6" height="4.6" rx="1.1"/><rect x="9.2" y="2.2" width="4.6" height="4.6" rx="1.1"/><rect x="2.2" y="9.2" width="4.6" height="4.6" rx="1.1"/><rect x="9.2" y="9.2" width="4.6" height="4.6" rx="1.1"/></svg>
+        <span class="nav-lb">概览</span>
+      </button>
+      <button data-tab="finance">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 13.2V3.2M5 3.2 2.8 5.6M5 3.2l2.2 2.4"/><path d="M11 2.8v10M11 12.8l2.2-2.4M11 12.8l-2.2-2.4"/></svg>
+        <span class="nav-lb">收支</span>
+      </button>
+      <button data-tab="todo">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.3" y="2.3" width="11.4" height="11.4" rx="2.6"/><path d="M5.4 8.1l1.8 1.9 3.4-4"/></svg>
+        <span class="nav-lb">待办</span>
+        <em class="nav-badge" id="nb-todo" hidden>0</em>
+      </button>
+      <button data-tab="ideas">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.9a4.1 4.1 0 0 1 2.6 7.2c-.4.4-.6.8-.6 1.3H6c0-.5-.2-.9-.6-1.3A4.1 4.1 0 0 1 8 1.9Z"/><path d="M6.4 12.3h3.2M7 14h2"/></svg>
+        <span class="nav-lb">灵感</span>
+        <em class="nav-badge" id="nb-ideas" hidden>0</em>
+      </button>
+    </nav>
+
+    <div class="side-foot">
+      <div class="backup-hint"><span class="bh-dot"></span>上次备份：3 天前</div>
+      <div class="side-actions">
+        <button class="btn btn-sm" data-act="export">导出备份</button>
+        <button class="btn btn-sm" data-act="import">导入备份</button>
+      </div>
+      <div class="side-tip">数据只存在这台电脑的浏览器里</div>
+    </div>
+  </aside>
+
+  <!-- ============ 右侧内容区（可滚动） ============ -->
+  <main class="main" id="main">
+    <div class="main-inner">
+
+      <div class="main-head">
+        <h2 id="page-title">概览</h2>
+        <p id="page-desc">今天要做什么、钱花到哪、最近存了什么，一屏看完。</p>
+      </div>
+
+      <!-- ---------- 概览 ---------- -->
+      <section id="panel-overview">
+        <div class="metric-strip" id="metric-strip"></div>
+
+        <div class="grid-3">
+          <div class="card card-pad ov-card" data-act="go" data-to="todo">
+            <div class="ov-title"><span class="ov-dot" style="background:#b4543f"></span>今日待办</div>
+            <div class="ov-main" id="ov-todo-num">0<small>件要处理</small></div>
+            <div class="ov-list" id="ov-todo-list"></div>
+          </div>
+          <div class="card card-pad ov-card" data-act="go" data-to="finance">
+            <div class="ov-title"><span class="ov-dot" style="background:#3f7a5e"></span>本月收支</div>
+            <div class="ov-money" id="ov-money"></div>
+            <div class="ov-list" id="ov-finance-tail"></div>
+          </div>
+          <div class="card card-pad ov-card" data-act="go" data-to="ideas">
+            <div class="ov-title"><span class="ov-dot" style="background:#2f5d62"></span>最近灵感</div>
+            <div class="ov-main" id="ov-idea-num">0<small>条记录</small></div>
+            <div class="ov-list" id="ov-idea-list"></div>
+            <div class="thumbs" id="ov-idea-thumbs"></div>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-top:16px">
+          <div class="card card-pad">
+            <div class="card-head"><h2>本月支出构成</h2><span class="extra" id="ov-cat-total"></span></div>
+            <div id="ov-cat-bars"></div>
+          </div>
+          <div class="card card-pad">
+            <div class="card-head"><h2>最近 7 天支出</h2><span class="extra" id="ov-week-total"></span></div>
+            <div id="ov-week"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- 收支 ---------- -->
+      <section id="panel-finance" hidden>
+        <div class="month-bar">
+          <div class="month-nav">
+            <button data-act="month" data-d="-1" aria-label="上个月">‹</button>
+            <div class="month-label" id="month-label">—</div>
+            <button data-act="month" data-d="1" aria-label="下个月">›</button>
+          </div>
+          <div class="sum-row" id="sum-row"></div>
+        </div>
+
+        <div class="card card-pad">
+          <div class="card-head"><h2>记一笔</h2><span class="extra">金额记错可以之后修改</span></div>
+          <div class="form-row">
+            <div class="field">
+              <label>类型</label>
+              <div class="seg" id="seg-type">
+                <button data-v="expense" class="on">支出</button>
+                <button data-v="income">收入</button>
+              </div>
+            </div>
+            <div class="field">
+              <label>金额</label>
+              <input class="inp" id="f-amount" type="number" step="0.01" min="0" placeholder="0.00" style="width:132px">
+            </div>
+            <div class="field">
+              <label>分类</label>
+              <select class="sel" id="f-category" style="width:120px"></select>
+            </div>
+            <div class="field">
+              <label>日期</label>
+              <input class="inp" id="f-date" type="date" style="width:150px">
+            </div>
+            <div class="field" style="flex:1;min-width:180px">
+              <label>备注（可不填）</label>
+              <input class="inp" id="f-note" type="text" placeholder="这笔钱花在哪了" maxlength="200">
+            </div>
+            <button class="btn btn-primary" data-act="add-finance" style="height:37px">记一笔</button>
+          </div>
+          <div class="err" id="f-err"></div>
+        </div>
+
+        <div class="section-title">分类占比</div>
+        <div class="grid-2">
+          <div class="card card-pad">
+            <div class="card-head"><h2>支出</h2><span class="extra" id="exp-total"></span></div>
+            <div id="pie-expense"></div>
+          </div>
+          <div class="card card-pad">
+            <div class="card-head"><h2>收入</h2><span class="extra" id="inc-total"></span></div>
+            <div id="pie-income"></div>
+          </div>
+        </div>
+
+        <div class="section-title">最近 6 个月趋势</div>
+        <div class="card card-pad" id="bars-wrap"></div>
+
+        <div class="section-title">流水明细</div>
+        <div class="card card-pad">
+          <div id="finance-list"></div>
+        </div>
+      </section>
+
+      <!-- ---------- 待办 ---------- -->
+      <section id="panel-todo" hidden>
+        <div class="card card-pad">
+          <div class="card-head"><h2>记一件事</h2><span class="extra">写完回车即可添加</span></div>
+          <div class="form-row">
+            <div class="field" style="flex:1;min-width:240px">
+              <label>事情</label>
+              <input class="inp" id="t-text" type="text" placeholder="要做什么？" maxlength="200">
+            </div>
+            <div class="field">
+              <label>截止日期</label>
+              <input class="inp" id="t-due" type="date" style="width:150px">
+            </div>
+            <div class="field">
+              <label>优先级</label>
+              <select class="sel" id="t-prio" style="width:96px">
+                <option value="3">高</option>
+                <option value="2" selected>中</option>
+                <option value="1">低</option>
+              </select>
+            </div>
+            <button class="btn btn-primary" data-act="add-todo" style="height:37px">添加</button>
+          </div>
+          <div class="err" id="t-err"></div>
+        </div>
+
+        <div class="stat-strip" id="todo-stats" style="margin-top:16px"></div>
+
+        <div class="card card-pad" style="margin-top:16px">
+          <div class="card-head">
+            <h2>待办清单</h2>
+            <div class="seg extra" id="seg-sort" style="margin-left:auto">
+              <button data-v="due" class="on">按截止日期</button>
+              <button data-v="priority">按优先级</button>
+            </div>
+          </div>
+          <div id="todo-groups"></div>
+        </div>
+      </section>
+
+      <!-- ---------- 灵感 ---------- -->
+      <section id="panel-ideas" hidden>
+        <div class="card card-pad">
+          <div class="card-head"><h2>存一条灵感</h2><span class="extra">图片可选择或直接 Ctrl+V 粘贴</span></div>
+          <textarea class="area" id="i-text" placeholder="想到什么就写下来…"></textarea>
+          <div class="form-row" style="margin-top:10px">
+            <div class="field" style="flex:1;min-width:220px">
+              <label>链接（可不填）</label>
+              <input class="inp" id="i-url" type="text" placeholder="https://">
+            </div>
+            <div class="field" style="width:200px">
+              <label>标签（逗号分隔）</label>
+              <input class="inp" id="i-tags" type="text" placeholder="前端, 想法">
+            </div>
+            <div class="field">
+              <label>&nbsp;</label>
+              <button class="btn" data-act="pick-img">选择图片</button>
+              <input type="file" id="i-file" accept="image/*" hidden>
+            </div>
+            <button class="btn btn-primary" data-act="add-idea" style="height:37px">存下来</button>
+          </div>
+          <div id="i-preview" style="margin-top:12px"></div>
+          <div class="err" id="i-err"></div>
+        </div>
+
+        <div class="card card-pad" style="margin-top:16px">
+          <div class="searchbar">
+            <input class="inp" id="i-search" type="text" placeholder="搜索文字、链接或标签">
+          </div>
+          <div class="tag-bar" id="tag-bar"></div>
+          <div class="idea-grid" id="idea-list" style="margin-top:14px"></div>
+        </div>
+      </section>
+
+      <details class="proto-note">
+        <summary>原型说明：哪些是真的、哪些是假的</summary>
+        <div class="inner" id="proto-note-body"></div>
+      </details>
+
+    </div>
+  </main>
+
+</div>
+
+<div id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
